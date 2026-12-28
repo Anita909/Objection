@@ -1,19 +1,12 @@
-Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard),
-with Reserved Font Name 'Pretendard'.
+MaruMinyaHangul.subset.woff2는 x12y12pxMaruMinyaHangul에서 한글, 로마자, 문장 부호만 남긴 글꼴이에요.
+원본: https://github.com/quiple/x12y12pxMaruMinyaHangul
 
-Copyright 2014-2021 Adobe (http://www.adobe.com/),
-with Reserved Font Name 'Source'.
-Source is a trademark of Adobe in the United States and/or other countries.
-
-Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter),
-with Reserved Font Name 'Inter'.
-
-Copyright 2021 The M+ FONTS Project Authors (https://github.com/coz-m/MPLUS_FONTS),
-with Reserved Font Name 'M PLUS 1'.
+Copyright (c) 2026 Lee Minseo (quiple@quiple.dev).
+Copyright (c) 2026 The x12y12pxMaruMinya Project Authors (https://github.com/hicchicc/x12y12pxMaruMinya).
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://scripts.sil.org/OFL
+https://openfontlicense.org
 
 
 -----------------------------------------------------------
@@ -29,7 +22,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
+fonts, including any derivative works, can be bundled, embedded,
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The
