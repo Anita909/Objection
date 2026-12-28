@@ -1,0 +1,181 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Mood } from "./cat";
+import { Cat, Room } from "./pixels";
+
+const GREETINGS: Record<string, string> = {
+  day: "오늘은 뭘 말려줄까?",
+  dusk: "하루 잘 버텼냥?",
+  night: "아직 안 자고 뭐 하냥?",
+};
+const PETTING: { mood: Mood; speech: string }[] = [
+  { mood: "happy", speech: "골골… 기분 좋다냥." },
+  { mood: "doubt", speech: "잠깐! 근거는 있냥?" },
+  { mood: "objection", speech: "네 편이지만 반대야!" },
+];
+const EXAMPLES = [
+  ["퇴사할까?", "전 애인한테 연락할래"],
+  ["밤샐래", "새 폰 사도 될까?"],
+  ["운동 쉴까?", "과제 내일 할래"],
+];
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+// data-time은 layout.tsx의 스크립트가 바꾼다.
+function watchTime(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributeFilter: ["data-time"] });
+  return () => observer.disconnect();
+}
+
+export default function HomePage() {
+  const time = useSyncExternalStore(watchTime, () => document.documentElement.dataset.time!, () => "night");
+  const [reaction, setReaction] = useState<Mood | null>(null);
+  const [speech, setSpeech] = useState<string | null>(null);
+  const [pets, setPets] = useState(0);
+  const [topic, setTopic] = useState(0);
+  const [claim, setClaim] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  const mood = reaction ?? (claim ? "listening" : time === "night" ? "drowsy" : "idle");
+
+  const busy = reaction === "thinking";
+
+  // 반응은 4초 뒤 풀리고, 할 일이 없으면 40초 뒤 잠든다.
+  useEffect(() => {
+    if (busy || reaction === "asleep" || (!reaction && claim)) return;
+    const timer = reaction
+      ? setTimeout(() => setReaction(null), 4000)
+      : setTimeout(() => react("asleep", "쿨… 쿨…"), 40000);
+    return () => clearTimeout(timer);
+  }, [busy, reaction, speech, claim]);
+
+  function react(mood: Mood, speech: string) {
+    setReaction(mood);
+    setSpeech(speech);
+  }
+
+  function wake() {
+    if (reaction !== "asleep") return;
+    setReaction(null);
+    setSpeech(null);
+  }
+
+  function pet(cat: HTMLElement) {
+    if (busy) return;
+    if (reaction === "asleep") return react("drowsy", "으냥… 깼다냥.");
+    const next = PETTING[pets % PETTING.length];
+    setPets(pets + 1);
+    react(next.mood, next.speech);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      cat.animate([{ translate: "0 0" }, { translate: "0 -12px" }, { translate: "0 0" }], 240);
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!claim.trim()) {
+      input.current?.focus();
+      return react("sulky", "할 말부터 적어보라냥!");
+    }
+    react("thinking", "음… 따져보는 중이다냥.");
+    // 응답이 너무 빠르면 로딩이 번쩍이기만 하므로 최소 1.2초는 보여준다.
+    const [ok] = await Promise.all([
+      fetch(`${API_URL}/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ claim: claim.trim() }),
+        signal: AbortSignal.timeout(120_000),
+      }).then((res) => res.ok, () => false),
+      new Promise((resolve) => setTimeout(resolve, 1200)),
+    ]);
+    // TODO: 결과 화면이 생기면 응답을 넘기고 이동
+    if (ok) react("objection", "이의 있다냥! 결과 화면은 준비 중!");
+    else react("sorry", "연결이 안 된다냥. 다시 눌러줘!");
+  }
+
+  return (
+    <main className="mx-auto flex h-dvh min-h-[480px] max-w-[450px] flex-col bg-wall font-pixel">
+      <h1 className="px-5 pt-[calc(20px+env(safe-area-inset-top))] text-2xl text-title">Objection!</h1>
+
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <Room />
+        <button
+          type="button"
+          aria-label="반대냥 쓰다듬기"
+          onClick={(e) => pet(e.currentTarget)}
+          className="absolute bottom-[calc(31*var(--dot))] left-[calc(50%-34*var(--dot))] h-[calc(52*var(--dot))] w-[calc(72*var(--dot))] cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
+        >
+          <Cat mood={mood} />
+        </button>
+      </div>
+
+      <form
+        onSubmit={submit}
+        className="border-t-2 border-slate bg-ink px-5 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))]"
+      >
+        <fieldset disabled={busy} className="contents">
+          <p aria-live="polite" className="text-[22px] break-keep">
+            {speech ?? GREETINGS[time]}
+          </p>
+
+          <textarea
+            ref={input}
+            value={claim}
+            onFocus={wake}
+            onChange={(e) => {
+              wake();
+              setClaim(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+            aria-label="내 주장"
+            placeholder="네 생각을 말해봐"
+            maxLength={2000}
+            rows={2}
+            className="mt-3 block field-sizing-content max-h-28 min-h-16 w-full resize-none border-2 border-mist bg-transparent px-3 py-2 font-body text-[17px] leading-6 placeholder:text-mist focus:border-cream focus:outline-none"
+          />
+
+          <div className="mt-2 text-base text-mist">
+            {EXAMPLES[topic].map((text) => (
+              <Choice
+                key={text}
+                onClick={() => {
+                  setClaim(text);
+                  input.current?.focus();
+                  react("doubt", "그거 진심이냥?");
+                }}
+              >
+                {text}
+              </Choice>
+            ))}
+            <Choice onClick={() => setTopic((topic + 1) % EXAMPLES.length)}>다른 주제 보기</Choice>
+          </div>
+
+          <button className="mt-3 h-12 w-full cursor-pointer bg-cream text-lg text-ink hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream active:translate-y-0.5 disabled:cursor-default disabled:bg-mist">
+            {busy ? "분석 중" : "말해보기"}
+          </button>
+        </fieldset>
+      </form>
+    </main>
+  );
+}
+
+function Choice({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group block min-h-9 w-full cursor-pointer text-left hover:text-cream focus-visible:text-cream focus-visible:outline-none"
+    >
+      <span aria-hidden="true" className="mr-2 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+        &gt;
+      </span>
+      {children}
+    </button>
+  );
+}

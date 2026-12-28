@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+@custom-variant day (html[data-time="day"] &);
+@custom-variant dusk (html[data-time="dusk"] &);
+@custom-variant night (html[data-time="night"] &);
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-wall: var(--wall);
+  --color-title: var(--title);
+  --color-slate: #4b6973;
+  --color-mist: #98a39b;
+  --color-cream: #efe6d0;
+  --font-pixel: var(--font-galmuri);
+  --font-body: var(--font-pretendard);
+
+  --animate-settle: settle 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-blink: blink 4.6s step-end infinite;
+  --animate-snore: snore 2.4s step-end infinite;
+
+  --animate-spoke: spoke 1s linear infinite;
+
+  @keyframes spoke {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.15;
+    }
+  }
+  @keyframes settle {
+    from {
+      transform: scale(1.05, 0.9);
+    }
+  }
+  @keyframes blink {
+    0%, 100% {
+      opacity: 0;
+    }
+    94% {
+      opacity: 1;
+    }
+    97% {
+      opacity: 0;
+    }
+  }
+  @keyframes snore {
+    0%, 100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-2px);
+    }
+  }
+}
+
+:root {
+  --ink: #12182b;
+  /* 그림의 도트 하나 크기. 정수 px이어야 도트가 고르게 보인다. */
+  --dot: 3px;
+}
+@media (max-height: 740px) {
+  :root {
+    --dot: 2px;
+  }
+}
+
+html[data-time="day"] {
+  --wall: #a9c0be;
+  --glow: #bccfca;
+  --line: #5d7f88;
+  --floor: #7d9a9c;
+  --rug: #c9d3c6;
+  --sky: #8fc3d6;
+  --city: #6f97a3;
+  --title: #12182b;
+  --sofa-light: #f1e8d2;
+  --sofa-mid: #c4bda8;
+  --sofa-dark: #8b9189;
+}
+html[data-time="dusk"] {
+  --wall: #8a5a66;
+  --glow: #c27a63;
+  --line: #55394f;
+  --floor: #4a3148;
+  --rug: #a5655f;
+  --sky: #5c4468;
+  --city: #3c2b46;
+  --title: #fbe6c4;
+  --sofa-light: #f3d3a8;
+  --sofa-mid: #c08d79;
+  --sofa-dark: #7d5463;
+}
+html[data-time="night"] {
+  --wall: #00304d;
+  --glow: #0a3a57;
+  --line: #4b6973;
+  --floor: #12182b;
+  --rug: #4b6973;
+  --sky: #12182b;
+  --city: #2b3f55;
+  --title: #efe6d0;
+  --sofa-light: #e3dbc6;
+  --sofa-mid: #98a39b;
+  --sofa-dark: #4b6973;
+}
+
+/* 삐진 꼬리: 탕, 탕, 잠깐 쉬고 반복. 움직임을 줄인 환경에서는 바닥에 내린 채 멈춘다. */
+.tail:is([data-frame="up"], [data-frame="mid"]) {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tail {
+    /* 이름 없는 축약형은 빌드에서 값이 지워져 풀어 쓴다. */
+    animation-duration: 1.5s;
+    animation-timing-function: step-end;
+    animation-iteration-count: infinite;
+  }
+  .tail[data-frame="up"] {
+    animation-name: tail-up;
+  }
+  .tail[data-frame="mid"] {
+    animation-name: tail-mid;
+  }
+  .tail[data-frame="down"] {
+    animation-name: tail-down;
+  }
+}
+@keyframes tail-up {
+  0%, 36% { opacity: 1; }
+  12%, 48%, 100% { opacity: 0; }
+}
+@keyframes tail-mid {
+  0%, 16%, 36%, 52% { opacity: 0; }
+  12%, 30%, 48%, 94% { opacity: 1; }
+}
+@keyframes tail-down {
+  0%, 30%, 94% { opacity: 0; }
+  16%, 52% { opacity: 1; }
+}
+
+svg rect {
+  transition: fill 1.2s;
+}
+::selection {
+  background: #e9b44c;
+  color: var(--ink);
+}
+textarea {
+  caret-color: #e9b44c;
+}
