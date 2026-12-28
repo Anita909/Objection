@@ -1,4 +1,4 @@
-"""글 다듬기: 말투(~해요), 조사(은/는), 숫자 확인처럼 AI 없이 코드로 하는 일."""
+"""글 다듬기: 말투(~다냥), 조사(은/는), 숫자 확인처럼 AI 없이 코드로 하는 일."""
 import re
 
 
@@ -64,105 +64,62 @@ def unknown_numbers(text, allowed_text):
     return [n for n in _nums(text) if not has_number(n, allowed_text)]
 
 
-# ── 말투 다듬기: '~습니다', '~ㅂ니다', 문장 끝 '~다.'를 '~해요' 말투로 바꿔요 ──
-_IRREGULAR = {"어렵": "어려워", "쉽": "쉬워", "가깝": "가까워", "무겁": "무거워", "가볍": "가벼워", "덥": "더워",
-              "춥": "추워", "아름답": "아름다워", "그렇": "그래", "이렇": "이래", "저렇": "저래", "어떻": "어때",
-              "빠르": "빨라", "다르": "달라", "모르": "몰라", "부르": "불러", "고르": "골라", "오르": "올라", "흐르": "흘러",
-              "하": "해", "되": "돼", "이": "이에", "아니": "아니에"}
-_JUNG = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
+# ── 말투: 문장 끝을 냥체로 바꿔요 (있다 → 있다냥, 있어요 → 있다냥, 할까? → 할까냥?) ──
+# 모델에게도 냥체로 쓰라고 하지만, 빠뜨린 문장이 있으면 여기서 고쳐요.
+_POLITE = [  # (존댓말 끝, 반말 끝). 위에서부터 먼저 맞는 것을 써요
+    (r"입니다", "이다"), (r"습니다", "다"), (r"이에요", "이다"), (r"예요", "다"),
+    (r"(?<=[았었했됐였겠있없왔갔났봤줬졌렸웠])어요", "다"), (r"해요", "한다"), (r"돼요", "된다"),
+    (r"([볼할줄갈낼뺄들])게요", None), (r"네요", "다"), (r"세요", "라"), (r"요", ""),
+]
+_ADJECTIVES = "(중요|필요|충분|가능|비슷|불편|편|다양|부족|저렴|유리|불리|탄탄|유용|확실|안전|위험)"
+_WILL = {"볼": "보", "할": "하", "줄": "주", "갈": "가", "낼": "내", "뺄": "빼", "들": "들"}
 
 
-def _split(ch):
-    code = ord(ch) - 0xAC00
-    return code // 588, (code % 588) // 28, code % 28   # 초성, 중성, 종성
+def _drop_bieup(word):
+    """'합니다' → '한다'처럼 받침 ㅂ을 ㄴ으로 바꿔요. 아니면 None"""
+    if len(word) < 3 or not word.endswith("니다") or not "가" <= word[-3] <= "힣":
+        return None
+    code = ord(word[-3]) - 0xAC00
+    return word[:-3] + chr(ord(word[-3]) - 17 + 4) + "다" if code % 28 == 17 else None
 
 
-def _join(cho, jung, jong=0):
-    return chr(0xAC00 + cho * 588 + jung * 28 + jong)
+def _nyang(word, end):
+    """문장의 마지막 낱말 하나를 냥체로 바꿔요. end는 뒤에 오는 문장부호예요."""
+    if word.endswith("냥"):
+        return word
+    if end.startswith("?"):
+        word = re.sub(r"(인가|나|을까|까|가)요$", r"\1", re.sub(r"습니까$", "냐", re.sub(r"(세요|어요|아요)$", "냐", word)))
+        return word[:-1] + "냥" if word.endswith("냐") else word + "냥"
+    if word.endswith(("필요", "중요", "수요", "개요")):
+        return word  # '요'로 끝나는 명사예요
+    word = re.sub(r"아닙니다$", "아니다", word)
+    if word.endswith("니다") and not word.endswith(("습니다", "입니다", "아니다")):
+        word = _drop_bieup(word) or word
+    elif word.endswith(("요", "니다")) and not word.endswith("아니다"):
+        for polite, plain in _POLITE:
+            new = re.sub(polite + "$", lambda m: _WILL[m.group(1)] + "겠다" if plain is None else plain, word)
+            if new != word:
+                word = new
+                break
+        else:
+            return word
+    elif not word.endswith("다") and not (end and word.endswith(("까", "냐", "지", "라", "자", "네", "걸"))):
+        return word  # '82점'처럼 명사로 끝나면 그대로 둬요
+    word = re.sub(_ADJECTIVES + "한다$", r"\1하다", word)  # 중요한다(X) → 중요하다(O)
+    return word[:-1] + "냥" if word.endswith("냐") else word + "냥"
 
 
-def _haeyo(stem):
-    """동사·형용사 줄기(stem)를 '~어요/아요' 꼴로 바꿔요. 예: 많→많아, 주→줘, 크→커, 보이→보여"""
-    for k, v in _IRREGULAR.items():
-        if stem.endswith(k) and (k not in ("하", "되", "이") or stem == k or len(k) == 1):
-            if stem.endswith(k):
-                return stem[: -len(k)] + v
-    last = stem[-1]
-    if not ("가" <= last <= "힣"):
-        return stem + "어"
-    cho, jung, jong = _split(last)
-    v = _JUNG[jung]
-    if jong:  # 받침이 있으면 붙여 써요: 많아, 없어
-        return stem + ("아" if v in "ㅏㅗ" else "어")
-    merge = {"ㅏ": "ㅏ", "ㅓ": "ㅓ", "ㅐ": "ㅐ", "ㅔ": "ㅔ", "ㅕ": "ㅕ", "ㅗ": "ㅘ", "ㅜ": "ㅝ", "ㅣ": "ㅕ", "ㅚ": "ㅙ"}
-    if v in merge:
-        return stem[:-1] + _join(cho, _JUNG.index(merge[v]))
-    if v == "ㅡ":  # 크→커, 아프→아파
-        prev = stem[-2] if len(stem) > 1 and "가" <= stem[-2] <= "힣" else ""
-        bright = prev and _JUNG[_split(prev)[1]] in "ㅏㅗ"
-        return stem[:-1] + _join(cho, _JUNG.index("ㅏ" if bright else "ㅓ"))
-    return stem + "어"
-
-
-def _drop_jong(ch, jong_index):
-    """마지막 글자의 받침(ㅂ=17, ㄴ=4)을 떼요. 받침이 다르면 None"""
-    cho, jung, jong = _split(ch)
-    return _join(cho, jung) if jong == jong_index else None
-
-
-def _soft_word(word):
-    """'많습니다', '줍니다', '낮다', '한다', '높았다' 같은 끝말 하나를 해요체로 바꿔요. 못 바꾸면 None"""
-    if word.endswith("입니다") or word.endswith("이다"):
-        body = word[:-3] if word.endswith("입니다") else word[:-2]
-        if not body:
-            return "이에요"
-        last = body[-1]
-        no_batchim = "가" <= last <= "힣" and _split(last)[2] == 0
-        return body + ("예요" if no_batchim else "이에요")
-    for past in ("았", "었", "였", "했", "됐", "겠", "웠", "졌", "봤", "줬", "났", "왔", "갔", "썼", "켰", "뤘", "렸"):
-        for tail in ("습니다", "다"):
-            if word.endswith(past + tail):
-                return word[: -len(tail)] + "어요"
-    if word.endswith("습니다"):
-        return _haeyo(word[:-3]) + "요"
-    if word.endswith("니다") and len(word) >= 3:  # 줍니다 → 주 + ㅂ니다
-        base = _drop_jong(word[-3], 17)
-        if base:
-            return _haeyo(word[:-3] + base) + "요"
-    if word.endswith("는다"):
-        return _haeyo(word[:-2]) + "요"
-    if word.endswith("다") and len(word) >= 2:
-        prev = word[-2]
-        if not ("가" <= prev <= "힣"):
-            return None
-        base = _drop_jong(prev, 4)  # 한다 → 하, 된다 → 되, 늘어난다 → 늘어나
-        if base:
-            return _haeyo(word[:-2] + base) + "요"
-        return _haeyo(word[:-1]) + "요"   # 낮다 → 낮아요, 크다 → 커요
-    return None
-
-
-def _soften_endings(text):
-    def fix(m):
-        soft = _soft_word(m.group(1))
-        return (soft or m.group(1)) + m.group(2)
-    text = re.sub(r"([가-힣]+(?:습니다|니다))(?=([\s.!?,)]|$))", lambda m: (_soft_word(m.group(1)) or m.group(1)), text)
-    # 문장 끝 '~다.'만 바꿔요 (문장 중간의 '다양한' 같은 말은 건드리지 않아요)
-    return re.sub(r"([가-힣]+다)(\s*[.!]|\s*$)", fix, text)
-
-
-STIFF = {"존중합니다": "존중해요"}
+def nyang(text):
+    return re.sub(r"([가-힣]+)([.!?…]*)(?=[\"'’”)]*(?:\n|$)|(?<=[.!?…])[\"'’”)]*\s)",
+                  lambda m: _nyang(m.group(1), m.group(2)) + m.group(2), text)
 
 
 def tidy(text):
-    """사용자에게 보여 줄 글을 다듬어요: 내부 이름(C1), 굵은 글씨, 번호 이모지, 딱딱한 말투를 정리해요."""
+    """사용자에게 보여 줄 글을 다듬어요: 내부 이름(C1), 굵은 글씨, 번호 이모지, 말투를 정리해요."""
     text = re.sub(r"(?<![A-Za-z0-9])C(\d)(?![0-9])", r"반론 \1", text or "")
     text = re.sub(r"[0-9#*]\ufe0f?\u20e3", "", text)  # 1️⃣ 같은 번호 이모지
     text = text.replace("**", "").replace("__", "")
-    for stiff, soft in STIFF.items():
-        text = text.replace(stiff, soft)
-    lines = [_soften_endings(line) for line in text.split("\n")]
-    return re.sub(r"[ \t]+", " ", "\n".join(lines)).strip()
+    return nyang(re.sub(r"[ \t]+", " ", text).strip())
 
 
 INTERNAL_WORDS = ("제공된 자료", "추출", "JSON", "sid", "프롬프트", "검증관", "counter_id", "fit_sources")

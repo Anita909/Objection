@@ -5,28 +5,28 @@ import re
 from agents.llm import ask_json
 from agents.progress import dev, emit
 from agents.prompts import DEBATE_PROMPT
+from agents.report import ORDINALS, as_question
 from agents.research import search
-from agents.sources import CONFIRMED, MAX_SOURCES_TO_CHECK, check_source, usable
-from agents.text_tools import drop_internal, one_daman, one_sentence, tidy, unknown_numbers
+from agents.sources import CONFIRMED, MAX_SOURCES_TO_CHECK, check_source, stale_numbers, usable
+from agents.text_tools import drop_internal, one_daman, tidy, unknown_numbers
+
+REPLY_MAX = 190  # 짧은 답변 전체 글자 수. 휴대폰 화면에서 대여섯 줄이에요
 
 
 class Debate:
     def __init__(self, result):
         self.result = result
-        self.turns = []          # [{"user": 재주장, "ai": 판단 JSON, "message": 보여 준 글}, ...]
+        self.turns = []          # [{"user": 재주장, "message": 보여 준 글}, ...]
         self.extra_sources = []  # 토론 중에 새로 찾은 자료
 
     def _counters(self):
-        evals = {i["counter_id"]: i for i in self.result["logic_check"].get("per_counter", [])}
-        shown = self.result.get("shown_ids") or [c["id"] for c in self.result["counterarguments"]]
         by_id = {c["id"]: c for c in self.result["counterarguments"]}
-        # 답변에 보여 준 번호(반론 1, 2, 3) 그대로 넘겨서, 토론에서도 같은 번호로 말하게 해요
-        return [{"id": f"반론 {n}", "kind": by_id[cid].get("kind", "evidence"), "title": by_id[cid]["title"],
-                 "strength": evals.get(cid, {}).get("strength")}
-                for n, cid in enumerate(shown, 1) if cid in by_id]
+        # 답변에 보여 준 이름(근거 하나, 근거 둘) 그대로 넘겨서, 토론에서도 같은 이름으로 말하게 해요
+        return [{"id": f"근거 {ORDINALS[n]}", "title": by_id[cid]["title"], "said": self.result["shorts"][cid]}
+                for n, cid in enumerate(self.result["shown_ids"])]
 
     def _research(self, message):
-        emit("research", "말씀하신 내용을 확인할 자료도 찾아볼게요")
+        emit("research", "네 말을 확인할 자료도 찾아보겠다냥")
         target = [{"id": "D", "title": f"사용자 주장 '{message}'을 확인하거나 반박할 자료",
                    "evidence_scope": self.result["analysis"].get("scope"),
                    "search_queries": [message]}]  # 조사원이 2~5단어 핵심어로 줄여서 검색해요
@@ -39,12 +39,12 @@ class Debate:
             check_source(s, found)
             if s["check"] in CONFIRMED:
                 good.append(s)
-        emit("research", f"새로 믿을 만한 자료 {len(good)}개를 찾았어요" if good else "새 자료는 확인되는 게 없었어요. 지금까지 찾은 자료로 이야기할게요")
+        emit("research", f"새로 믿을 만한 자료 {len(good)}개를 찾았다냥" if good else "새 자료는 확인되는 게 없었다냥. 지금까지 찾은 자료로 이야기하겠다냥")
         self.extra_sources += good
 
     def reply(self, message, research=True):
-        """(답변 글, 답변에 쓴 자료)를 돌려줘요. research=True면 새 자료도 찾아봐요."""
-        emit("debate", "좋은 지적이에요! 제 생각을 말씀드릴게요")
+        """(짧은 답변, 더보기 내용)을 돌려줘요. research=True면 새 자료도 찾아봐요."""
+        emit("debate", "좋은 지적이다냥! 내 생각을 말해 주겠다냥")
         if research:
             self._research(message)
         spare = [s for s in usable(self.result["sources"]) if s["counter_id"] == "P"]  # 처음에 찾아 둔 남은 자료도 써요
@@ -61,26 +61,42 @@ class Debate:
             message=message,
         )
         out, _ = ask_json(prompt, effort="medium")
-        text = self._build(out)
-        extra = unknown_numbers(text, prompt.split("원래 주장:")[1])
-        if extra:
-            dev(f"자료에 없는 숫자 {extra} 발견, 다시 쓰기")
-            out, _ = ask_json(prompt + f"\n\n주의: {extra} 같은 숫자는 자료에 없어. 이런 숫자 없이 다시 써.", effort="medium")
-            text = self._build(out)
-        self.turns.append({"user": message, "ai": out, "message": text})
-        cited = out.get("evidence") if isinstance(out.get("evidence"), list) else []
-        used = {x["sid"] for x in sources if x.get("publisher") and x["publisher"] in cited}
-        return text, [x for x in self.result["sources"] + self.extra_sources if x.get("sid") in used]
+        problems = self._problems(out, prompt)
+        if problems:
+            dev(f"답변 고쳐 쓰기: {problems}")
+            out, _ = ask_json(prompt + "\n\n방금 쓴 답에서 고칠 점이야. 이걸 고쳐서 전체를 다시 써:\n- " + "\n- ".join(problems),
+                              effort="medium")
+        text, detail, used = self._build(out)
+        self.turns.append({"user": message, "message": text})
+        if not detail:
+            return text, []
+        return text, [{"counter_id": None, "title": "조금 더 자세히 말하면", "text": detail, "sources": used}]
 
-    @staticmethod
-    def _build(out):
-        empathy = re.sub(r"^(하지만|그런데|그러나)[,\s]*", "", out.get("empathy", "")).strip()
-        first = " ".join(x for x in (empathy, out.get("concede", "")) if x)
-        question = one_sentence(out.get("question", ""))
-        if re.search(r"동의하시|동의하세요|맞죠\?|그렇죠\?", question):
+    def _used(self, out):
+        sids = out.get("used_sids") or []
+        return [s for s in self.result["sources"] + self.extra_sources
+                if s.get("sid") in sids and s.get("check") in CONFIRMED]
+
+    def _problems(self, out, prompt):
+        text, detail, used = self._build(out)
+        problems = []
+        if not out.get("answer"):
+            problems.append("answer가 비어 있어")
+        if len(text) > REPLY_MAX:
+            problems.append(f"짧은 글이 모두 {len(text)}자라 너무 길어. concede 35자, answer 70자, question 40자 안으로 줄여")
+        extra = unknown_numbers(f"{text} {detail}", prompt.split("원래 주장:")[1])
+        if extra:
+            problems.append(f"{extra} 같은 숫자는 자료에 없어. 쓰지 마")
+        problems += [f"{number}은 {year}년 숫자야. {year}년이라고 밝혀"
+                     for number, year in stale_numbers(text, used) + stale_numbers(detail, used)]
+        return problems
+
+    def _build(self, out):
+        """(처음 보여 줄 짧은 글, 더보기 글, 쓴 자료)를 만들어요."""
+        concede = re.sub(r"^(하지만|그런데|그러나)[,\s]*", "", out.get("concede") or "").strip()
+        question = as_question(out.get("question") or "")
+        if re.search(r"동의하|맞지|그렇지", question):
             question = ""  # 합의를 구하는 질문은 빼요. 반박하는 상대는 끝까지 입장을 지켜요
-        stance = one_sentence(out.get("stance_line", ""))
-        if stance and not stance.startswith("그래도 제 생각은"):
-            stance = ""
-        parts = (first, one_daman(out.get("reply", "")), stance, question)
-        return tidy("\n".join(drop_internal(x) for x in parts if x))
+        said = " ".join(x for x in (drop_internal(concede), drop_internal(out.get("answer") or "")) if x)
+        text = "\n\n".join(tidy(x) for x in (said, question) if x)
+        return text, tidy(drop_internal(one_daman(out.get("detail") or ""))), self._used(out)

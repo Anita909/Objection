@@ -1,6 +1,6 @@
 // 이의있음 시연 화면: 서버에 주장을 보내고, 1초마다 진행 상황을 물어봐서 개구리의 표정과 말을 바꿔요.
 const $ = (id) => document.getElementById(id);
-const HELLO = "안녕하세요! 어떤 주장이든 말해 보세요.\n제가 반박해볼게요.";
+const HELLO = "어서 와라냥! 무슨 주장이든 말해 보라냥.\n내가 반박해보겠다냥.";
 const BYE_SECONDS = 10; // 그만하기를 누른 뒤 인사말을 보여 주는 시간
 
 // 에이전트가 지금 하는 일 → 개구리 GIF (static/frog/ 안의 파일 이름)
@@ -26,7 +26,7 @@ function face(name) {
 function say(text) {
   $("speech").textContent = text;
   $("announce").textContent = text;
-  $("sources").hidden = true;
+  showDetails([]);
   $("bubble").scrollTop = 0;
 }
 
@@ -38,7 +38,7 @@ function setMode(next) {
   $("stop").hidden = mode === "claim";
   $("left").textContent = { claim: "주장하기", reply: "보내기" }[mode] || "재주장";
   $("label").textContent = mode === "claim" ? "내 주장" : "재주장";
-  $("input").placeholder = mode === "claim" ? "예: 폴더블 폰은 살 이유가 없다" : "어떤 점이 다르다고 생각하세요?";
+  $("input").placeholder = mode === "claim" ? "예: 폴더블 폰은 살 이유가 없다" : "뭐가 다르다고 생각하냥?";
   if (typing) $("input").focus();
 }
 
@@ -61,11 +61,11 @@ async function api(method, path, body) {
       body: body && JSON.stringify(body),
     });
   } catch {
-    throw new Error("서버와 연결이 안 돼요. 서버가 켜져 있는지 확인해 주세요.");
+    throw new Error("서버와 연결이 안 된다냥. 서버가 켜져 있는지 확인해 달라냥.");
   }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message || "앗, 문제가 생겼어요. 다시 한번 해 주세요.");
+  if (!res.ok) throw new Error(data.message || "앗, 문제가 생겼다냥. 다시 한번 해 달라냥.");
   return data;
 }
 
@@ -98,7 +98,7 @@ async function waitForAnswer() {
 // 개구리가 말하듯 한 글자씩 보여 줘요. 말풍선을 누르면 바로 다 보여요
 async function speak(text) {
   $("announce").textContent = text;
-  $("sources").hidden = true;
+  showDetails([]);
   let skip = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const onClick = () => { skip = true; };
   $("bubble").addEventListener("click", onClick);
@@ -115,20 +115,43 @@ async function speak(text) {
   face("idle");
 }
 
-function showSources(sources) {
-  const links = sources.filter((s) => /^https?:\/\//i.test(s.url));
-  $("sources").hidden = links.length === 0;
-  $("sources").open = false;
-  $("sources").querySelector("ul").replaceChildren(...links.map((s) => {
-    const a = document.createElement("a");
-    a.href = s.url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    a.textContent = [s.publisher, s.title].filter(Boolean).join(" · ") || s.url;
-    const li = document.createElement("li");
-    li.append(a);
-    return li;
+function element(tag, text) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  return el;
+}
+
+function sourceLink(source) {
+  const a = element("a", [source.publisher, source.title].filter(Boolean).join(" · ") || source.url);
+  a.href = source.url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  const li = document.createElement("li");
+  li.append(a);
+  return li;
+}
+
+// 자세한 근거와 출처는 '더보기'를 눌렀을 때만 보여 줘요
+function showDetails(details) {
+  $("more").hidden = details.length === 0;
+  openDetails(false);
+  $("details").replaceChildren(...details.map((d) => {
+    const section = document.createElement("section");
+    section.append(element("h2", d.title), element("p", d.text));
+    const links = d.sources.filter((s) => /^https?:\/\//i.test(s.url)).map(sourceLink);
+    if (links.length) {
+      const ul = document.createElement("ul");
+      ul.append(...links);
+      section.append(ul);
+    }
+    return section;
   }));
+}
+
+function openDetails(open) {
+  $("details").hidden = !open;
+  $("more").textContent = open ? "접기" : "더보기";
+  $("more").setAttribute("aria-expanded", open);
 }
 
 async function send(text) {
@@ -137,7 +160,7 @@ async function send(text) {
   $("mine").textContent = text;
   $("mine").hidden = false;
   face("listen");
-  say("음, 잘 듣고 있어요.");
+  say("음, 잘 듣고 있다냥.");
   try {
     if (first) {
       debateId = (await api("POST", "/debates", { claim: text })).id;
@@ -150,10 +173,10 @@ async function send(text) {
     $("input").value = "";
     const answer = debate.messages.at(-1);
     face("shout");
-    say("이의 있어요!");
+    say("이의 있다냥!");
     await sleep(1500);
     await speak(answer.text);
-    showSources(answer.sources);
+    showDetails(answer.details);
     setMode("choose");
   } catch (e) { // 실패하면 쓴 글을 남겨 두고 다시 보낼 수 있게 해요
     face("idle");
@@ -168,7 +191,7 @@ async function bye() {
   $("mine").hidden = true;
   api("DELETE", `/debates/${debateId}`).catch(() => {});
   face("talk");
-  say(`오늘 토론 즐거웠어요!${replies ? ` 재주장 ${replies}번을 주고받았어요.` : ""}\n언제든 다시 이야기해요 😊`);
+  say(`오늘 토론 즐거웠다냥!${replies ? ` 재주장 ${replies}번을 주고받았다냥.` : ""}\n언제든 다시 이야기하자냥 😊`);
   await sleep(BYE_SECONDS * 1000);
   home();
 }
@@ -184,6 +207,11 @@ $("form").addEventListener("submit", (e) => {
   if (text && (mode === "claim" || mode === "reply")) send(text);
 });
 $("stop").addEventListener("click", bye);
+$("more").addEventListener("click", () => {
+  const open = $("details").hidden;
+  openDetails(open);
+  $("bubble").scrollTop = open ? $("more").offsetTop - 10 : 0; // 펼친 내용이 바로 보이게 올려 줘요
+});
 $("input").addEventListener("keydown", (e) => {
   // 한글을 조합하는 중의 Enter는 보내기가 아니에요
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {

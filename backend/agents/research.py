@@ -24,13 +24,13 @@ def search(targets):
     except (openai.BadRequestError, openai.APIStatusError, json.JSONDecodeError) as e:
         dev(f"검색 실패: {type(e).__name__} {str(e)[:120]}")
         if len(targets) > 1:  # 한 번에 너무 길면 하나씩 나눠 다시 검색해요
-            emit("research", "한 번에 찾기엔 양이 많네요. 하나씩 나눠서 찾아볼게요")
+            emit("research", "한 번에 찾기엔 양이 많다냥. 하나씩 나눠서 찾아보겠다냥")
             parts = [search([c]) for c in targets]
             merged = {}
             for p in parts:
                 merged.update(p[1])
             return [s for p in parts for s in p[0]], merged, any(p[2] for p in parts)
-        emit("research", f"{counter_no(targets[0]['id'])} 검색이 잘 안 됐어요. 찾은 자료는 따로 확인해서 걸러 낼게요",
+        emit("research", f"{counter_no(targets[0]['id'])} 검색이 잘 안 됐다냥. 찾은 자료는 따로 확인해서 걸러 내겠다냥",
              counter_id=targets[0]["id"])
         found, _ = ask_json(prompt)
         return found, {}, False
@@ -51,10 +51,10 @@ def research(state):
         return {}
     if rnd == 0:
         names = ", ".join(counter_no(i) for i in ids)
-        emit("research", f"{names}의 자료가 더 필요해요. 웹에서 더 찾아볼게요")
+        emit("research", f"{names}의 자료가 더 필요하다냥. 웹에서 더 찾아보겠다냥")
     else:
         names = ", ".join(counter_no(i) for i in ids)
-        emit("research", f"{names}의 자료를 새로 찾고 있어요 ({rnd}번째 다시 찾기)")
+        emit("research", f"{names}의 자료를 새로 찾고 있다냥 ({rnd}번째 다시 찾기)")
 
     new_sources, found, searched = search(targets)
     new_sources = [s for s in new_sources if s.get("counter_id") in ids and s.get("url")]
@@ -76,13 +76,13 @@ def research(state):
         good = sum(s["check"] in CONFIRMED for s in mine)
         dropped = len(mine) - good
         if c["id"] == "K":
-            msg = f"주장에 직접 답하는 자료 {good}개를 찾았어요" if good else "주장에 직접 답하는 자료는 새로 나오지 않았어요"
+            msg = f"주장에 직접 답하는 자료 {good}개를 찾았다냥" if good else "주장에 직접 답하는 자료는 새로 나오지 않았다냥"
         elif good:
-            msg = f"{counter_no(c['id'])}: 믿을 만한 자료 {good}개를 찾았어요"
+            msg = f"{counter_no(c['id'])}: 믿을 만한 자료 {good}개를 찾았다냥"
         else:
-            msg = f"{counter_no(c['id'])}: 새로 믿을 만한 자료는 나오지 않아서, 지금 자료로 판단할게요"
+            msg = f"{counter_no(c['id'])}: 새로 믿을 만한 자료는 나오지 않아서, 지금 자료로 판단하겠다냥"
         if dropped:
-            msg += f" (페이지에서 확인이 안 되는 자료 {dropped}개는 걸러 냈어요)"
+            msg += f" (페이지에서 확인이 안 되는 자료 {dropped}개는 걸러 냈다냥)"
         emit("research", msg, counter_id=c["id"], good=good, dropped=dropped)
 
     log_entry = {
