@@ -5,10 +5,10 @@
 import json
 import re
 
-from agents.llm import ask_json
-from agents.progress import dev, emit
+from agents.llm import ask_json, rewrite_json
+from agents.progress import emit
 from agents.prompts import REPORT_PROMPT
-from agents.sources import CONFIRMED, evidence_text, stale_numbers, usable
+from agents.sources import CONFIRMED, evidence_text, stale_warnings, usable
 from agents.state import is_logic
 from agents.text_tools import drop_internal, one_daman, one_sentence, tidy, unknown_numbers
 
@@ -78,10 +78,10 @@ def partner_report(state):
             out.append("비어 있어")
         if len(text) > SHORT_MAX:
             out.append(f"{len(text)}자라 너무 길어. {SHORT_MAX - 20}자 안으로 줄여")
-        if unknown_numbers(text, proof + " " + state["claim"]):
-            out.append(f"자료에 없는 숫자 {unknown_numbers(text, proof + ' ' + state['claim'])}는 쓰지 마")
-        for number, year in stale_numbers(text, good[cid]):
-            out.append(f"{number}은 {year}년 숫자야. {year}년이라고 밝혀")
+        extra = unknown_numbers(text, proof + " " + state["claim"])
+        if extra:
+            out.append(f"자료에 없는 숫자 {extra}는 쓰지 마")
+        out += stale_warnings(text, good[cid])
         return out
 
     def read(parts):
@@ -100,9 +100,7 @@ def partner_report(state):
     parts, _ = ask_json(prompt, effort="medium")
     by_id, lead, question, shorts, problems = read(parts)
     if problems:
-        dev(f"답변 고쳐 쓰기: {problems}")
-        parts, _ = ask_json(prompt + "\n\n방금 쓴 답에서 고칠 점이야. 이걸 고쳐서 전체를 다시 써:\n- " + "\n- ".join(problems),
-                            effort="medium")
+        parts, _ = rewrite_json(prompt, problems, effort="medium")
         by_id, lead, question, shorts, _ = read(parts)
 
     # 고쳐 써도 안 맞는 부분은, 이미 확인된 문장으로 바꿔요

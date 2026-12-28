@@ -70,3 +70,25 @@ class FakeClient:
 
 def fake_fetch(url):
     return ("ok", PAGE) if url.startswith("https://survey.example.org/") else ("missing", "")
+
+
+class FakeGeminiClient:
+    """google.genai.Client 대신 쓰는 가짜예요."""
+
+    def __init__(self):
+        self.prompts = []
+        self.models = NS(generate_content=self.generate_content)
+
+    def generate_content(self, *, model, contents, config=None):
+        self.prompts.append(contents)
+        has_tools = bool(getattr(config, "tools", None))
+        gm = NS(
+            web_search_queries=["q1", "q2"] if has_tools else [],
+            grounding_chunks=[NS(web=NS(uri=URL, title="Foldable Satisfaction Report 2026"))] if has_tools else [],
+        )
+        return NS(
+            text=json.dumps(reply_for(contents), ensure_ascii=False),
+            usage_metadata=NS(prompt_token_count=1000, candidates_token_count=400,
+                              thoughts_token_count=100, cached_content_token_count=0),
+            candidates=[NS(grounding_metadata=gm)],
+        )

@@ -1,9 +1,7 @@
 """4단계 자료 조사: 자료가 부족한 반론만 웹에서 더 찾아요."""
 import json
 
-import openai
-
-from agents.llm import ask_json
+from agents.llm import API_ERRORS, ask_json
 from agents.progress import dev, emit
 from agents.prompts import RESEARCH_PROMPT
 from agents.sources import CONFIRMED, check_source, count_checks, norm_url, search_evidence
@@ -21,7 +19,7 @@ def search(targets):
     try:
         found, resp = ask_json(prompt, search=True)
         return found, search_evidence(resp), True
-    except (openai.BadRequestError, openai.APIStatusError, json.JSONDecodeError) as e:
+    except (*API_ERRORS, json.JSONDecodeError) as e:
         dev(f"검색 실패: {type(e).__name__} {str(e)[:120]}")
         if len(targets) > 1:  # 한 번에 너무 길면 하나씩 나눠 다시 검색해요
             emit("research", "한 번에 찾기엔 양이 많다냥. 하나씩 나눠서 찾아보겠다냥")

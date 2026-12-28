@@ -1,4 +1,5 @@
 import { Turns, type Turn } from "./dialogue";
+import { focus } from "./shared";
 
 /** 이 브라우저에만 남는 지난 토론. at은 마지막으로 답을 받은 시각(ms) */
 export type Debate = { id: string; at: number; turns: Turn[] };
@@ -27,8 +28,6 @@ export function savePast(id: string, turns: Turn[]) {
 }
 
 export const clearPast = () => localStorage.removeItem(KEY);
-
-const focus = (el: HTMLElement | null) => el?.focus();
 
 /** 지난 토론 목록. 하나를 고르면 그때 주고받은 말을 보여준다. */
 export function Past({

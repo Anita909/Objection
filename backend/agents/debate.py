@@ -2,12 +2,12 @@
 import json
 import re
 
-from agents.llm import ask_json
-from agents.progress import dev, emit
+from agents.llm import ask_json, rewrite_json
+from agents.progress import emit
 from agents.prompts import DEBATE_PROMPT
 from agents.report import ORDINALS, as_question
 from agents.research import search
-from agents.sources import CONFIRMED, MAX_SOURCES_TO_CHECK, check_source, stale_numbers, usable
+from agents.sources import CONFIRMED, MAX_SOURCES_TO_CHECK, check_source, stale_warnings, usable
 from agents.text_tools import drop_internal, one_daman, tidy, unknown_numbers
 
 REPLY_MAX = 190  # 짧은 답변 전체 글자 수. 휴대폰 화면에서 대여섯 줄이에요
@@ -63,9 +63,7 @@ class Debate:
         out, _ = ask_json(prompt, effort="medium")
         problems = self._problems(out, prompt)
         if problems:
-            dev(f"답변 고쳐 쓰기: {problems}")
-            out, _ = ask_json(prompt + "\n\n방금 쓴 답에서 고칠 점이야. 이걸 고쳐서 전체를 다시 써:\n- " + "\n- ".join(problems),
-                              effort="medium")
+            out, _ = rewrite_json(prompt, problems, effort="medium")
         text, detail, used = self._build(out)
         self.turns.append({"user": message, "message": text})
         if not detail:
@@ -87,8 +85,7 @@ class Debate:
         extra = unknown_numbers(f"{text} {detail}", prompt.split("원래 주장:")[1])
         if extra:
             problems.append(f"{extra} 같은 숫자는 자료에 없어. 쓰지 마")
-        problems += [f"{number}은 {year}년 숫자야. {year}년이라고 밝혀"
-                     for number, year in stale_numbers(text, used) + stale_numbers(detail, used)]
+        problems += stale_warnings(text, used) + stale_warnings(detail, used)
         return problems
 
     def _build(self, out):
