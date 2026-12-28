@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
-const galmuri = localFont({ src: "./fonts/Galmuri11-Bold.woff2", variable: "--font-galmuri" });
-const pretendard = localFont({ src: "./fonts/Pretendard-Medium.subset.woff2", variable: "--font-pretendard" });
+// 12px 격자 글꼴이라 12·18·24px로만 쓴다. 다른 크기에서는 도트가 뭉개진다.
+const pixel = localFont({ src: "./fonts/MaruMinyaHangul.subset.woff2" });
 
 export const metadata: Metadata = {
   title: "이의있음 - Objection!",
@@ -32,12 +32,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="ko"
       data-time="night"
       suppressHydrationWarning
-      className={`${galmuri.variable} ${pretendard.variable}`}
+      className={pixel.className}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: setTime }} />
       </head>
-      <body className="bg-ink font-body text-cream">{children}</body>
+      <body className="bg-ink text-cream">{children}</body>
     </html>
   );
 }

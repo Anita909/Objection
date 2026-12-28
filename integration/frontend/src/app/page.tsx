@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ApiError, endDebate, sendReply, startDebate, waitForAnswer, type Message } from "./api";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ApiError, endDebate, sendReply, startDebate, waitForAnswer } from "./api";
 import type { Mood } from "./cat";
-import { Answer, Bye, Thinking } from "./dialogue";
+import { Chat, Composer, type Turn } from "./dialogue";
+import { loadPast, Past, savePast, type Debate } from "./past";
 import { Cat, Room } from "./pixels";
 
 const GREETINGS: Record<string, string> = {
@@ -11,10 +12,13 @@ const GREETINGS: Record<string, string> = {
   dusk: "저녁엔 뭘 말려줄까?",
   night: "이 밤에 뭘 말려줄까?",
 };
+// 자는 고양이를 건드릴 때마다 차례로 보여준다.
 const PETTING: { mood: Mood; speech: string }[] = [
+  { mood: "drowsy", speech: "으냥… 깼다냥." },
   { mood: "happy", speech: "골골… 기분 좋다냥." },
   { mood: "doubt", speech: "잠깐! 근거는 있냥?" },
   { mood: "objection", speech: "네 편이지만 반대야!" },
+  { mood: "idle", speech: "뒹굴뒹굴… 심심하다냥." },
 ];
 const EXAMPLES = [
   ["퇴사할까?", "전 애인한테 연락할래"],
@@ -31,11 +35,6 @@ const WORKING: Record<string, Mood> = {
   requery: "doubt",
 };
 
-const BYE_MS = 10_000;
-
-/** 첫 답을 받은 뒤의 토론 */
-type Debate = { id: string; mine: string; answer: Message; replies: number };
-
 // data-time은 layout.tsx의 스크립트가 바꾼다.
 function watchTime(onChange: () => void) {
   const observer = new MutationObserver(onChange);
@@ -50,40 +49,63 @@ export default function HomePage() {
   const [pets, setPets] = useState(0);
   const [topic, setTopic] = useState(0);
   const [claim, setClaim] = useState("");
-  const [debate, setDebate] = useState<Debate | null>(null);
-  const [reply, setReply] = useState<string | null>(null);
+  // 토론을 시작하면 주고받은 말이 쌓인다. 첫 화면에서는 null
+  const [turns, setTurns] = useState<Turn[] | null>(null);
+  // 지난 토론 목록과 그중 읽고 있는 것. 목록을 열지 않았으면 null
+  const [past, setPast] = useState<Debate[] | null>(null);
+  const [reading, setReading] = useState<Debate | null>(null);
+  const [draft, setDraft] = useState("");
   // 답을 기다리는 동안 보여줄 내 말과 반대냥이 하는 일
   const [work, setWork] = useState<{ mine: string; mood: Mood; speech: string } | null>(null);
   const [bye, setBye] = useState<string | null>(null);
-  // 재주장을 보내지 못한 이유
+  // 보내지 못한 이유
   const [notice, setNotice] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
+  const debateId = useRef<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const room = useRef<HTMLDivElement>(null);
+  // 화면이 바뀌기 직전의 방 크기
+  const roomWas = useRef<Keyframe | null>(null);
 
   const busy = work !== null;
   const mood =
     work?.mood ??
     reaction ??
-    (bye ? "happy" : reply !== null ? "listening" : debate ? "objection" : claim ? "listening" : time === "night" ? "drowsy" : "idle");
+    (bye ? "happy" : draft ? "listening" : turns?.length ? "objection" : claim && !past ? "listening" : "asleep");
 
-  // 반응은 4초 뒤 풀리고, 할 일이 없으면 40초 뒤 잠든다.
+  // 반응은 4초 뒤 풀리고, 할 일이 없으면 다시 잠든다.
   useEffect(() => {
-    if (busy || reaction === "asleep" || (!reaction && (claim || debate))) return;
-    const timer = reaction
-      ? setTimeout(() => setReaction(null), 4000)
-      : setTimeout(() => react("asleep", "쿨… 쿨…"), 40000);
+    if (busy || !reaction) return;
+    const timer = setTimeout(() => {
+      setReaction(null);
+      setSpeech(null);
+    }, 4000);
     return () => clearTimeout(timer);
-  }, [busy, reaction, speech, claim, debate]);
+  }, [busy, reaction, speech]);
 
-  // 토론에서 뒤로 가면 앱을 나가지 않고, 적은 글이 남은 입력 화면으로 돌아온다.
-  const debateId = debate?.id;
+  // 토론이나 기록에서 뒤로 가면 앱을 나가지 않고, 적은 글이 남은 홈으로 돌아온다.
+  const away = turns !== null || past !== null;
+
+  // 방이 줄어든 만큼 채팅창이 올라오고, 홈으로 돌아오면 거꾸로 내려간다.
+  useLayoutEffect(() => {
+    if (!roomWas.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    room.current!.animate([roomWas.current, roomSize(room.current!)], {
+      duration: 700,
+      easing: "cubic-bezier(0.45, 0, 0.15, 1)",
+    });
+  }, [away]);
+
   useEffect(() => {
-    if (!debateId) return;
+    if (!away) return;
     const close = () => {
+      if (reading) return setReading(null);
       request.current?.abort();
-      endDebate(debateId);
-      setDebate(null);
-      setReply(null);
+      if (debateId.current) endDebate(debateId.current);
+      debateId.current = null;
+      roomWas.current = roomSize(room.current!);
+      setTurns(null);
+      setPast(null);
+      setDraft("");
       setWork(null);
       setBye(null);
       setNotice(null);
@@ -92,29 +114,15 @@ export default function HomePage() {
     };
     addEventListener("popstate", close);
     return () => removeEventListener("popstate", close);
-  }, [debateId]);
-
-  // 인사를 다 보여준 뒤 첫 화면으로 돌아간다.
-  useEffect(() => {
-    if (!bye) return;
-    const timer = setTimeout(() => history.back(), BYE_MS);
-    return () => clearTimeout(timer);
-  }, [bye]);
+  }, [away, reading]);
 
   function react(mood: Mood, speech: string) {
     setReaction(mood);
     setSpeech(speech);
   }
 
-  function wake() {
-    if (reaction !== "asleep") return;
-    setReaction(null);
-    setSpeech(null);
-  }
-
   function pet(cat: HTMLElement) {
     if (busy) return;
-    if (reaction === "asleep") return react("drowsy", "으냥… 깼다냥.");
     const next = PETTING[pets % PETTING.length];
     setPets(pets + 1);
     react(next.mood, next.speech);
@@ -122,70 +130,100 @@ export default function HomePage() {
       cat.animate([{ translate: "0 0" }, { translate: "0 -12px" }, { translate: "0 0" }], 240);
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!claim.trim()) {
-      input.current?.focus();
-      return react("sulky", "할 말부터 적어보라냥!");
-    }
-    const mine = claim.trim();
-    const answered = await ask(mine, (signal) => startDebate(mine, signal));
-    if (!answered) return;
-    setDebate({ ...answered, mine, replies: 0 });
+  function submit() {
+    if (!claim.trim()) return react("sulky", "할 말부터 적어보라냥!");
+    leaveHome();
+    ask(claim.trim(), []);
+  }
+
+  function leaveHome() {
+    roomWas.current = roomSize(room.current!);
     history.pushState(null, "");
   }
 
-  async function argueBack() {
-    const mine = reply?.trim();
-    if (!debate || !mine) return;
-    const answered = await ask(mine, async (signal) => {
-      await sendReply(debate.id, mine, signal);
-      return debate.id;
-    });
-    if (!answered) return;
-    setDebate({ ...answered, mine, replies: debate.replies + 1 });
-    setReply(null);
+  function openPast() {
+    leaveHome();
+    setReaction(null);
+    setSpeech(null);
+    setPast(loadPast());
   }
 
-  /** 말을 보내고 답을 기다린다. 실패하면 이유를 말하고 null을 준다. 적은 글은 남아 있어 다시 보낼 수 있다. */
-  async function ask(mine: string, send: (signal: AbortSignal) => Promise<string>) {
+  function read(debate: Debate) {
+    history.pushState(null, "");
+    setReading(debate);
+  }
+
+  function argueBack() {
+    if (busy || !turns) return;
+    if (draft.trim()) ask(draft.trim(), turns);
+    else react("sulky", "");
+  }
+
+  /** 말을 보내고 답을 기다린다. 실패하면 이유를 말하고, 적은 글을 입력칸에 돌려놓아 다시 보낼 수 있다. */
+  async function ask(mine: string, before: Turn[]) {
     const { signal } = (request.current = new AbortController());
+    setTurns(before);
+    setDraft("");
     setReaction(null);
     setSpeech(null);
     setNotice(null);
     setWork({ mine, mood: "listening", speech: "음, 잘 듣고 있다냥." });
     try {
-      const id = await send(signal);
+      if (debateId.current) await sendReply(debateId.current, mine, signal);
+      else debateId.current = await startDebate(mine, signal);
       const answer = await waitForAnswer(
-        id,
+        debateId.current,
         ({ step, message }) => setWork({ mine, mood: WORKING[step] ?? "thinking", speech: message }),
         signal,
       );
-      return { id, answer };
+      const all = [...before, { mine, answer }];
+      setTurns(all);
+      savePast(debateId.current, all);
     } catch (e) {
-      if (signal.aborted) return null;
-      const reason = e instanceof ApiError ? e.message : "앗, 문제가 생겼다냥. 다시 한번 해 달라냥.";
-      react("sorry", reason);
-      setNotice(reason);
-      return null;
+      if (signal.aborted) return;
+      // 첫 답을 못 받은 토론은 서버가 이어 가지 못하므로 새로 시작하게 한다.
+      if (!before.length) debateId.current = null;
+      setReaction("sorry");
+      setNotice(e instanceof ApiError ? e.message : "앗, 문제가 생겼다냥. 다시 한번 해 달라냥.");
+      setDraft(mine);
     } finally {
       if (!signal.aborted) setWork(null);
     }
   }
 
   function stop() {
-    if (!debate) return;
-    const count = debate.replies ? ` 재주장 ${debate.replies}번을 주고받았다냥.` : "";
-    setClaim("");
+    // 아직 받은 답이 없으면 인사할 것도 없다.
+    if (!turns?.length) return history.back();
+    request.current?.abort();
+    setWork(null);
+    setNotice(null);
     setReaction(null);
-    setBye(`오늘 토론 즐거웠다냥!${count}\n언제든 다시 이야기하자냥 😊`);
+    setDraft("");
+    setClaim("");
+    const replies = turns.length - 1;
+    setBye(`오늘 토론 즐거웠다냥!${replies ? ` 재주장 ${replies}번을 주고받았다냥.` : ""} 언제든 다시 이야기하자냥.`);
   }
 
   return (
-    <main className="mx-auto flex h-dvh min-h-[480px] max-w-[450px] flex-col bg-wall font-pixel">
-      <h1 className="px-5 pt-[calc(20px+env(safe-area-inset-top))] text-2xl text-title">Objection!</h1>
+    <main className="mx-auto flex h-dvh min-h-[480px] max-w-[450px] flex-col bg-wall">
+      <header className="flex justify-between px-5 pt-[calc(20px+env(safe-area-inset-top))] text-title">
+        <h1 className="text-2xl">Objection!</h1>
+        {!bye && (
+          <button
+            type="button"
+            onClick={turns ? stop : past ? () => history.back() : openPast}
+            className="-my-1.5 -mr-3 h-11 cursor-pointer px-3 text-lg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-title"
+          >
+            {turns ? "그만하기" : reading ? "목록" : past ? "닫기" : "기록"}
+          </button>
+        )}
+      </header>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      {/* 홈을 떠나면 소파만 보이는 높이로 고정해, 답이 길어져도 방이 움직이지 않는다. */}
+      <div
+        ref={room}
+        className={`relative overflow-hidden ${away ? "h-[calc(92*var(--dot))] shrink-0 [--dot:2px]" : "min-h-0 shrink basis-0 grow-[9999]"}`}
+      >
         <Room />
         <button
           type="button"
@@ -197,51 +235,30 @@ export default function HomePage() {
         </button>
       </div>
 
-      {work ? (
-        <Thinking mine={work.mine} speech={work.speech} />
-      ) : bye ? (
-        <Bye speech={bye} />
-      ) : debate ? (
-        <Answer
-          mine={debate.mine}
-          answer={debate.answer}
+      {turns ? (
+        <Chat
+          turns={turns}
+          work={work}
+          bye={bye}
           notice={notice}
-          reply={reply}
-          onReplyChange={setReply}
+          draft={draft}
+          onDraftChange={setDraft}
           onSend={argueBack}
-          onStop={stop}
+          onRestart={() => history.back()}
         />
+      ) : past ? (
+        <Past debates={past} reading={reading} onRead={read} onClear={() => setPast([])} />
       ) : (
-        <form
-          onSubmit={submit}
-          className="border-t-2 border-slate bg-ink px-5 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))]"
+        // 방이 커지는 동안 아래가 비지 않게 grow를 두되, 평소에는 방이 남는 자리를 다 가진다.
+        <section
+          aria-label="반대냥에게 말하기"
+          className="flex shrink-0 grow flex-col justify-end border-t-2 border-slate bg-ink px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))]"
         >
-          <p aria-live="polite" className="text-[22px] break-keep">
+          <p aria-live="polite" className="px-1 text-2xl break-keep">
             {speech ?? GREETINGS[time]}
           </p>
 
-          <textarea
-            ref={input}
-            value={claim}
-            onFocus={wake}
-            onChange={(e) => {
-              wake();
-              setClaim(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
-            aria-label="내 주장"
-            placeholder="네 생각을 말해봐"
-            maxLength={2000}
-            rows={2}
-            className="mt-3 block field-sizing-content max-h-28 min-h-16 w-full resize-none border-2 border-mist bg-transparent px-3 py-2 font-body text-[17px] leading-6 placeholder:text-mist focus:border-cream focus:outline-none"
-          />
-
-          <div className="mt-2 text-base text-mist">
+          <div className="my-3 px-1 text-lg text-fog">
             {EXAMPLES[topic].map((text) => (
               <Choice
                 key={text}
@@ -257,14 +274,17 @@ export default function HomePage() {
             <Choice onClick={() => setTopic((topic + 1) % EXAMPLES.length)}>다른 주제 보기</Choice>
           </div>
 
-          <button className="mt-3 h-12 w-full cursor-pointer bg-cream text-lg text-ink hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream active:translate-y-0.5">
-            말해보기
-          </button>
-        </form>
+          <Composer label="내 주장" value={claim} onChange={setClaim} onSend={submit} input={input} />
+        </section>
       )}
     </main>
   );
 }
+
+const roomSize = (el: HTMLElement): Keyframe => ({
+  flex: `0 0 ${el.offsetHeight}px`,
+  "--dot": getComputedStyle(el).getPropertyValue("--dot"),
+});
 
 function Choice({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
