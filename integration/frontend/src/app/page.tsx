@@ -6,6 +6,7 @@ import type { Mood } from "./cat";
 import { Chat, Composer, type Turn } from "./dialogue";
 import { loadPast, Past, savePast, type Debate } from "./past";
 import { Cat, Room } from "./pixels";
+import { Settings } from "./settings";
 
 const GREETINGS: Record<string, string> = {
   day: "오늘은 뭘 말려줄까?",
@@ -54,6 +55,7 @@ export default function HomePage() {
   // 지난 토론 목록과 그중 읽고 있는 것. 목록을 열지 않았으면 null
   const [past, setPast] = useState<Debate[] | null>(null);
   const [reading, setReading] = useState<Debate | null>(null);
+  const [settings, setSettings] = useState(false);
   const [draft, setDraft] = useState("");
   // 답을 기다리는 동안 보여줄 내 말과 반대냥이 하는 일
   const [work, setWork] = useState<{ mine: string; mood: Mood; speech: string } | null>(null);
@@ -71,7 +73,7 @@ export default function HomePage() {
   const mood =
     work?.mood ??
     reaction ??
-    (bye ? "happy" : draft ? "listening" : turns?.length ? "objection" : claim && !past ? "listening" : "asleep");
+    (bye ? "happy" : draft ? "listening" : turns?.length ? "objection" : claim && !past && !settings ? "listening" : "asleep");
 
   // 반응은 4초 뒤 풀리고, 할 일이 없으면 다시 잠든다.
   useEffect(() => {
@@ -83,8 +85,8 @@ export default function HomePage() {
     return () => clearTimeout(timer);
   }, [busy, reaction, speech]);
 
-  // 토론이나 기록에서 뒤로 가면 앱을 나가지 않고, 적은 글이 남은 홈으로 돌아온다.
-  const away = turns !== null || past !== null;
+  // 토론, 기록, 설정에서 뒤로 가면 앱을 나가지 않고, 적은 글이 남은 홈으로 돌아온다.
+  const away = turns !== null || past !== null || settings;
 
   // 방이 줄어든 만큼 채팅창이 올라오고, 홈으로 돌아오면 거꾸로 내려간다.
   useLayoutEffect(() => {
@@ -105,6 +107,7 @@ export default function HomePage() {
       roomWas.current = roomSize(room.current!);
       setTurns(null);
       setPast(null);
+      setSettings(false);
       setDraft("");
       setWork(null);
       setBye(null);
@@ -139,13 +142,18 @@ export default function HomePage() {
   function leaveHome() {
     roomWas.current = roomSize(room.current!);
     history.pushState(null, "");
+    setReaction(null);
+    setSpeech(null);
   }
 
   function openPast() {
     leaveHome();
-    setReaction(null);
-    setSpeech(null);
     setPast(loadPast());
+  }
+
+  function openSettings() {
+    leaveHome();
+    setSettings(true);
   }
 
   function read(debate: Debate) {
@@ -208,15 +216,18 @@ export default function HomePage() {
     <main className="mx-auto flex h-dvh min-h-[480px] max-w-[450px] flex-col bg-wall">
       <header className="flex justify-between px-5 pt-[calc(20px+env(safe-area-inset-top))] text-title">
         <h1 className="text-2xl">Objection!</h1>
-        {!bye && (
-          <button
-            type="button"
-            onClick={turns ? stop : past ? () => history.back() : openPast}
-            className="-my-1.5 -mr-3 h-11 cursor-pointer px-3 text-lg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-title"
-          >
-            {turns ? "그만하기" : reading ? "목록" : past ? "닫기" : "기록"}
-          </button>
-        )}
+        <div className="-my-1.5 -mr-3 flex">
+          {turns ? (
+            !bye && <HeaderButton onClick={stop}>그만하기</HeaderButton>
+          ) : away ? (
+            <HeaderButton onClick={() => history.back()}>{reading ? "목록" : "닫기"}</HeaderButton>
+          ) : (
+            <>
+              <HeaderButton onClick={openPast}>기록</HeaderButton>
+              <HeaderButton onClick={openSettings}>설정</HeaderButton>
+            </>
+          )}
+        </div>
       </header>
 
       {/* 홈을 떠나면 소파만 보이는 높이로 고정해, 답이 길어져도 방이 움직이지 않는다. */}
@@ -247,7 +258,9 @@ export default function HomePage() {
           onRestart={() => history.back()}
         />
       ) : past ? (
-        <Past debates={past} reading={reading} onRead={read} onClear={() => setPast([])} />
+        <Past debates={past} reading={reading} onRead={read} />
+      ) : settings ? (
+        <Settings />
       ) : (
         // 방이 커지는 동안 아래가 비지 않게 grow를 두되, 평소에는 방이 남는 자리를 다 가진다.
         <section
@@ -285,6 +298,18 @@ const roomSize = (el: HTMLElement): Keyframe => ({
   flex: `0 0 ${el.offsetHeight}px`,
   "--dot": getComputedStyle(el).getPropertyValue("--dot"),
 });
+
+function HeaderButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="h-11 cursor-pointer px-3 text-lg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-title"
+    >
+      {children}
+    </button>
+  );
+}
 
 function Choice({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (

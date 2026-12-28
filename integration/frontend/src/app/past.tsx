@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Turns, type Turn } from "./dialogue";
 
 /** 이 브라우저에만 남는 지난 토론. at은 마지막으로 답을 받은 시각(ms) */
@@ -27,7 +26,7 @@ export function savePast(id: string, turns: Turn[]) {
   }
 }
 
-const clearPast = () => localStorage.removeItem(KEY);
+export const clearPast = () => localStorage.removeItem(KEY);
 
 const focus = (el: HTMLElement | null) => el?.focus();
 
@@ -36,15 +35,11 @@ export function Past({
   debates,
   reading,
   onRead,
-  onClear,
 }: {
   debates: Debate[];
   reading: Debate | null;
   onRead: (debate: Debate) => void;
-  onClear: () => void;
 }) {
-  const [sure, setSure] = useState(false);
-
   return (
     <section
       key={reading?.id}
@@ -76,20 +71,6 @@ export function Past({
               </li>
             ))}
           </ul>
-          {debates.length > 0 && (
-            <button
-              type="button"
-              onBlur={() => setSure(false)}
-              onClick={() => {
-                if (!sure) return setSure(true);
-                clearPast();
-                onClear();
-              }}
-              className="mt-2 ml-auto block h-11 cursor-pointer px-1 text-xs text-fog underline underline-offset-4 hover:text-cream focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cream"
-            >
-              {sure ? "한 번 더 누르면 모두 지워져요" : "모두 지우기"}
-            </button>
-          )}
         </>
       )}
     </section>
