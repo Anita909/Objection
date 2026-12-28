@@ -11,8 +11,8 @@ python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || stop_with "Pyth
 command -v node >/dev/null || stop_with "Node.js가 없어요. https://nodejs.org 에서 LTS 버전을 설치하고, 터미널을 새로 열어 다시 실행해 주세요."
 node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 20 || (a === 20 && b >= 9) ? 0 : 1)' \
   || stop_with "Node.js 20.9 이상이 필요해요. https://nodejs.org 에서 LTS 버전을 새로 설치해 주세요."
-cat ../.env .env 2>/dev/null | grep -Eq '^OPENAI_API_KEY=.+' \
-  || stop_with "OpenAI 키를 못 찾았어요. 저장소 맨 위의 .env 파일에 OPENAI_API_KEY=키 를 적어 주세요."
+grep -Eq '^(OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY)=.+' .env 2>/dev/null \
+  || stop_with "API 키를 못 찾았어요. 저장소 맨 위의 .env 파일에 OPENAI_API_KEY 또는 GEMINI_API_KEY를 적어 주세요."
 for port in 8000 3000; do
   python3 -c "import socket, sys; s = socket.socket(); s.settimeout(1); sys.exit(s.connect_ex(('127.0.0.1', $port)) == 0)" \
     || stop_with "$port번 자리를 다른 프로그램이 쓰고 있어요. 전에 켜 둔 서버 터미널에서 Control + C를 누르고 다시 실행해 주세요."

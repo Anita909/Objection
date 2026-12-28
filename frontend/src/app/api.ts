@@ -1,4 +1,4 @@
-// 토론 서버(integration/backend)와 주고받는 곳. 응답 모양은 backend/schemas.py와 같다.
+// 토론 서버(backend)와 주고받는 곳. 응답 모양은 backend/schemas.py와 같다.
 export type Source = { title: string; publisher: string; url: string; check: string };
 export type Detail = { counter_id: string | null; title: string; text: string; sources: Source[] };
 export type Message = { role: "user" | "frog"; text: string; details: Detail[] };

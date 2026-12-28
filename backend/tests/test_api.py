@@ -10,8 +10,9 @@ from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
 
 import fake_ai  # noqa: E402
-from fake_ai import FakeClient, fake_fetch  # noqa: E402
+from fake_ai import FakeClient, FakeGeminiClient, fake_fetch  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from google.genai import errors as genai_errors  # noqa: E402
 
 from agents import llm, sources  # noqa: E402
 from agents.logic_checker import _checked_line  # noqa: E402
@@ -27,8 +28,13 @@ class ApiTest(unittest.TestCase):
         self.ai = FakeClient()
         self.log = io.StringIO()
         self.api = TestClient(app)
-        for ctx in (mock.patch.object(llm, "_client", self.ai), mock.patch.object(sources, "fetch_page", fake_fetch),
-                    mock.patch.object(settings, "openai_api_key", "test"), mock.patch.object(llm, "total", llm.Meter()),
+        for ctx in (mock.patch.object(llm, "_client", self.ai), mock.patch.object(llm, "_gemini_client", None),
+                    mock.patch.object(sources, "fetch_page", fake_fetch),
+                    mock.patch.object(settings, "openai_api_key", "test"),
+                    mock.patch.object(settings, "gemini_api_key", ""),
+                    mock.patch.object(settings, "google_api_key", ""),
+                    mock.patch.object(settings, "ai_provider", ""),
+                    mock.patch.object(llm, "total", llm.Meter()),
                     contextlib.redirect_stdout(self.log)):
             ctx.__enter__()
             self.addCleanup(ctx.__exit__, None, None, None)
@@ -103,14 +109,6 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(res.json()["error"]["error"], "failed")
         self.assertNotIn("비밀 내용", res.text)
 
-    def test_analyze_returns_everything_at_once(self):
-        data = self.api.post("/analyze", json={"claim": "폴더블 폰은 살 이유가 없다"}).json()
-        self.assertEqual(set(data), {"claim", "reply", "counterarguments", "details"})
-        self.assertIn("80점", data["reply"])
-
-    def test_demo_page(self):
-        self.assertIn("개구리", self.api.get("/").text)
-
     def test_old_number_is_not_told_as_new(self):
         page = {"title": "US interest in foldable phones", "year": 2026,
                 "excerpt": "Interest has cooled. In 2024, 37% of Americans were not interested. In 2026, 53% are not interested."}
@@ -143,6 +141,53 @@ class ApiTest(unittest.TestCase):
     def test_private_addresses_are_not_opened(self):
         for url in ("http://127.0.0.1/", "http://192.168.0.1/", "http://169.254.169.254/"):
             self.assertFalse(sources._is_public(url), url)
+
+    def test_provider_auto_selection(self):
+        cases = [
+            (("k", "", "", ""), "openai"),
+            (("", "g", "", ""), "gemini"),
+            (("", "", "g2", ""), "gemini"),
+            (("k", "g", "", ""), "openai"),
+            (("k", "g", "", "gemini"), "gemini"),
+            (("k", "g", "", "openai"), "openai"),
+            (("", "", "", ""), None),
+        ]
+        for (o_key, g_key, google_key, override), expected in cases:
+            with (mock.patch.object(settings, "openai_api_key", o_key),
+                  mock.patch.object(settings, "gemini_api_key", g_key),
+                  mock.patch.object(settings, "google_api_key", google_key),
+                  mock.patch.object(settings, "ai_provider", override)):
+                self.assertEqual(settings.active_provider, expected)
+
+    def test_gemini_full_debate_flow(self):
+        gemini_ai = FakeGeminiClient()
+        with (mock.patch.object(settings, "openai_api_key", ""),
+              mock.patch.object(settings, "gemini_api_key", "test-gemini"),
+              mock.patch.object(llm, "_gemini_client", gemini_ai)):
+            first = self.start()
+            data = first.json()
+            self.assertEqual(data["status"], "ready", data)
+            answer = data["messages"][-1]
+            self.assertEqual(answer["details"][1]["sources"][0]["url"], "https://survey.example.org/foldable")
+
+            path = f"/debates/{data['id']}"
+            self.assertEqual(self.api.post(path + "/replies", json={"message": "그래도 비싸잖아"}).status_code, 202)
+            second = self.wait(data["id"])
+            self.assertEqual(second.json()["status"], "ready")
+            for res in (first, second):
+                for word in COST_WORDS:
+                    self.assertNotIn(word, res.text)
+            self.assertEqual(self.log.getvalue().count("웹 검색"), 2)
+
+    def test_gemini_bad_key_error(self):
+        bad_err = genai_errors.APIError(403, {"error": {"message": "API key not valid"}})
+        gemini_ai = FakeGeminiClient()
+        with (mock.patch.object(settings, "openai_api_key", ""),
+              mock.patch.object(settings, "gemini_api_key", "bad-key"),
+              mock.patch.object(llm, "_gemini_client", gemini_ai),
+              mock.patch.object(gemini_ai.models, "generate_content", side_effect=bad_err)):
+            res = self.start()
+        self.assertEqual(res.json()["error"]["error"], "bad_api_key")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { clearPast, loadPast } from "./past";
+import { focus, TIME_KEY } from "./shared";
 
-// layout.tsx의 스크립트가 같은 이름으로 읽는다.
-const KEY = "objection:time";
 const TIMES = [
   ["auto", "지금 시각에 맞추기"],
   ["day", "낮"],
@@ -12,13 +11,11 @@ const TIMES = [
 
 function loadTime() {
   try {
-    return localStorage.getItem(KEY) ?? "auto";
+    return localStorage.getItem(TIME_KEY) ?? "auto";
   } catch {
     return "auto";
   }
 }
-
-const focus = (el: HTMLElement | null) => el?.focus();
 
 export function Settings() {
   const [time, setTime] = useState(loadTime);
@@ -27,7 +24,7 @@ export function Settings() {
 
   function choose(value: string) {
     try {
-      localStorage.setItem(KEY, value);
+      localStorage.setItem(TIME_KEY, value);
     } catch {
       return; // 저장이 막힌 브라우저에서는 고르지 못한다.
     }

@@ -1,10 +1,10 @@
 # 이의있음 백엔드
 
-주장을 받아 에이전트로 반박하고, 결과를 화면에 돌려주는 서버예요. 프론트엔드가 없어도 볼 수 있게 개구리 시연 화면이 들어 있어요.
+주장을 받아 에이전트로 반박하고, 결과를 화면에 돌려주는 서버예요. 전체 앱은 저장소 맨 위에서 `bash start.sh`로 함께 켜면 <http://localhost:3000>에서 고양이 화면과 함께 열려요.
 
 ## 내 Mac에서 켜기
 
-**준비물**: Python 3.10 이상, OpenAI API 키. 터미널에서 `python3 --version`을 쳐서 3.10보다 낮으면 [python.org](https://www.python.org/downloads/)에서 새로 설치해 주세요.
+**준비물**: Python 3.10 이상, `OPENAI_API_KEY` 또는 `GEMINI_API_KEY` (Google AI Studio). 터미널에서 `python3 --version`을 쳐서 3.10보다 낮으면 [python.org](https://www.python.org/downloads/)에서 새로 설치해 주세요.
 
 처음 한 번만 (터미널에 한 줄씩):
 
@@ -18,16 +18,16 @@ cp ../.env.example ../.env
 open -e ../.env
 ```
 
-마지막 줄에서 메모장이 열리면 `OPENAI_API_KEY=` 바로 뒤에 키를 붙여 넣고 저장해요. 따옴표나 띄어쓰기는 넣지 않아요. `.env`는 GitHub에 올라가지 않아요.
+마지막 줄에서 메모장이 열리면 `OPENAI_API_KEY=` 또는 `GEMINI_API_KEY=` 바로 뒤에 키를 붙여 넣고 저장해요. 따옴표나 띄어쓰기는 넣지 않아요. 둘 다 넣으면 기본은 OpenAI고, `AI_PROVIDER=gemini`로 바꿀 수 있어요. `.env`는 GitHub에 올라가지 않아요.
 
 키가 되는지 확인하고 서버를 켜요:
 
 ```bash
-python scripts/check_openai.py
+python scripts/check_ai.py
 uvicorn main:app
 ```
 
-브라우저에서 <http://localhost:8000> 을 열면 개구리가 나와요. 끌 때는 터미널에서 `Control + C`를 눌러요.
+저장소 맨 위에서 `bash start.sh`로 서버와 `frontend/` 고양이 화면을 함께 켜고 <http://localhost:3000>을 여는 것을 권장해요. 끌 때는 터미널에서 `Control + C`를 눌러요.
 
 다음부터는 `Objection/backend` 폴더에서 이 두 줄이면 돼요:
 
@@ -68,8 +68,6 @@ uvicorn main:app
 | `agents/text_tools.py` | 냥체 말투와 숫자를 코드로 다듬고 확인해요 |
 | `agents/llm.py` | AI를 부르고 비용을 세요. AI를 바꿀 때 고치는 곳이에요 |
 | `agents/progress.py` | 진행 문구를 화면용과 개발자용으로 나눠 보내요 |
-| `static/` | 시연 화면과 개구리 GIF |
-| `scripts/make_frog.py` | 개구리 GIF를 만드는 도트 원본 |
 | `tests/` | 가짜 AI로 서버 전체를 점검해요 (무료) |
 
 테스트: `python -m unittest discover tests`
@@ -84,7 +82,6 @@ uvicorn main:app
 | `GET /debates/{id}` | 지금 상태. `status`가 `working`인 동안 1초마다 물어보면 돼요 |
 | `POST /debates/{id}/replies` `{"message": "..."}` | 재주장 보내기 |
 | `DELETE /debates/{id}` | 그만하기 |
-| `POST /analyze` `{"claim": "..."}` | 진행 상황 없이 첫 답변만 한 번에 받기 |
 
 `GET /debates/{id}`의 응답 모양:
 
@@ -111,8 +108,7 @@ uvicorn main:app
 ```
 
 - 처음에는 `text`만 보여 주고, `details`는 **더보기**를 눌렀을 때 보여 주면 돼요.
-- `POST /analyze`는 `reply`(짧은 답), `counterarguments`, `details`를 한 번에 돌려줘요.
 
-실패하면 `status`가 `error`가 되고 `error`에 `{"error": "daily_limit", "message": "…"}`처럼 담겨요. `step`에 따라 개구리 표정을 바꾸는 표는 `static/app.js`의 `FACE`에 있어요.
+실패하면 `status`가 `error`가 되고 `error`에 `{"error": "daily_limit", "message": "…"}`처럼 담겨요.
 
 토론은 서버 메모리에만 있어서 서버를 끄면 사라져요.

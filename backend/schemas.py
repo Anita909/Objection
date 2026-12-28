@@ -61,10 +61,3 @@ class DebateResponse(BaseModel):
     messages: list[Message]
     counterarguments: list[Counterargument]
     error: ErrorInfo | None
-
-
-class AnalyzeResponse(BaseModel):
-    claim: str
-    reply: str
-    counterarguments: list[Counterargument]
-    details: list[Detail]

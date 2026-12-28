@@ -1,15 +1,12 @@
 """이의있음 백엔드 (FastAPI). 화면의 요청을 받아 에이전트에게 넘기고 결과를 돌려줘요."""
-from pathlib import Path
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 import debates
 from config import settings
 from db.database import check_connection
-from schemas import AnalyzeResponse, ClaimRequest, DebateResponse, ErrorInfo, ReplyRequest
+from schemas import ClaimRequest, DebateResponse, ErrorInfo, ReplyRequest
 
 app = FastAPI(title="이의있음 API")
 
@@ -70,19 +67,3 @@ def reply(debate_id: str, req: ReplyRequest):
 def end_debate(debate_id: str):
     """그만하기: 토론을 지워요."""
     debates.remove(debate_id)
-
-
-@app.post("/analyze", response_model=AnalyzeResponse, responses={503: {"model": ErrorInfo}})
-def analyze(req: ClaimRequest):
-    """진행 상황 없이 결과를 한 번에 받는 방법이에요. 1~3분 걸릴 수 있어요."""
-    session = debates.DebateSession(req.claim)
-    session.answer_claim()
-    if session.error:
-        return error(503, **{"code": session.error["error"], "message": session.error["message"]})
-    answer = session.messages[-1]
-    return AnalyzeResponse(claim=req.claim, reply=answer["text"], counterarguments=session.counterarguments,
-                           details=answer["details"])
-
-
-# 시연용 화면: http://localhost:8000 (다른 주소들보다 아래에 있어야 해요)
-app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="demo")

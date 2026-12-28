@@ -25,7 +25,7 @@ def norm_url(url):
 
 def search_evidence(resp):
     """모델이 실제로 검색해서 본 {주소: 그 주소의 검색 결과 제목}을 돌려줘요.
-    OpenAI 검색은 본문 미리보기를 주지 않아서, 출처 확인은 주로 페이지를 직접 열어서 해요."""
+    OpenAI(web_search)와 Gemini(grounding_metadata) 응답을 모두 읽어요."""
     found = {}
 
     def add(url, text=""):
@@ -43,10 +43,44 @@ def search_evidence(resp):
                 for ann in getattr(part, "annotations", None) or []:
                     if getattr(ann, "type", "") == "url_citation":
                         add(ann.url, ann.title)
+    for cand in getattr(raw, "candidates", None) or []:
+        gm = getattr(cand, "grounding_metadata", None)
+        for chunk in getattr(gm, "grounding_chunks", None) or []:
+            web = getattr(chunk, "web", None)
+            if web:
+                uri = getattr(web, "uri", None)
+                title = getattr(web, "title", "") or ""
+                add(uri, title)
+                final = resolve_url(uri)
+                if final and final != uri:
+                    add(final, title)
     return found
 
 
 _page_cache = {}
+_redirect_cache = {}
+
+
+def _is_grounding_redirect(url):
+    return bool(url and "vertexaisearch.cloud.google.com/grounding-api-redirect" in url)
+
+
+def resolve_url(url):
+    """Gemini grounding 리다이렉트 주소를 실제 출처 주소로 풀어요."""
+    if not _is_grounding_redirect(url):
+        return url
+    if url in _redirect_cache:
+        return _redirect_cache[url]
+    try:
+        r = _open(url, headers={"User-Agent": "Mozilla/5.0 (objection-server)"})
+        final = r.url
+        r.close()
+    except requests.RequestException:
+        return url
+    if len(_redirect_cache) >= 200:
+        _redirect_cache.clear()
+    _redirect_cache[url] = final
+    return final
 
 
 def _read_pdf(data):
@@ -154,6 +188,10 @@ def check_source(src, found):
     """자료 하나에 check(표시), page(열어 본 결과), summary_ok(요약 숫자 확인)를 붙여요.
     v6: 검색 결과에 있던 주소라도 그냥 통과시키지 않아요. 제목과 인용 문장이 실제 글에 있어야 해요."""
     url = src.get("url")
+    if _is_grounding_redirect(url):
+        resolved = resolve_url(url)
+        if resolved and resolved != url:
+            src["url"] = url = resolved
     status, page = fetch_page(url)
     src["page"] = status
     snippet = found.get(norm_url(url), "")
@@ -212,6 +250,10 @@ def stale_numbers(text, sources):
                 out.append((number, max(near)))
                 break
     return out
+
+
+def stale_warnings(text, sources):
+    return [f"{number}은 {year}년 숫자야. {year}년이라고 밝혀" for number, year in stale_numbers(text, sources)]
 
 
 def count_checks(sources):
