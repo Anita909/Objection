@@ -8,8 +8,8 @@ import { Cat, Room } from "./pixels";
 
 const GREETINGS: Record<string, string> = {
   day: "오늘은 뭘 말려줄까?",
-  dusk: "하루 잘 버텼냥?",
-  night: "아직 안 자고 뭐 하냥?",
+  dusk: "저녁엔 뭘 말려줄까?",
+  night: "이 밤에 뭘 말려줄까?",
 };
 const PETTING: { mood: Mood; speech: string }[] = [
   { mood: "happy", speech: "골골… 기분 좋다냥." },
@@ -75,6 +75,18 @@ export default function HomePage() {
     return () => clearTimeout(timer);
   }, [busy, reaction, speech, claim]);
 
+  // 결과에서 뒤로 가면 앱을 나가지 않고, 적은 글이 남은 입력 화면으로 돌아온다.
+  useEffect(() => {
+    if (!lines) return;
+    const close = () => {
+      setLines(null);
+      setSpeech(null);
+      setReaction(null);
+    };
+    addEventListener("popstate", close);
+    return () => removeEventListener("popstate", close);
+  }, [lines]);
+
   function react(mood: Mood, speech: string) {
     setReaction(mood);
     setSpeech(speech);
@@ -110,6 +122,7 @@ export default function HomePage() {
     setReaction(null);
     setStep(0);
     setLines(found);
+    history.pushState(null, "");
   }
 
   function restart() {
@@ -120,6 +133,7 @@ export default function HomePage() {
       setReaction(null);
     });
     input.current?.focus();
+    history.back();
   }
 
   return (

@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
-const galmuri = localFont({ src: "./fonts/Galmuri11-Bold.ttf", variable: "--font-galmuri" });
-const pretendard = localFont({ src: "./fonts/Pretendard-Medium.otf", variable: "--font-pretendard" });
+const galmuri = localFont({ src: "./fonts/Galmuri11-Bold.woff2", variable: "--font-galmuri" });
+const pretendard = localFont({ src: "./fonts/Pretendard-Medium.subset.woff2", variable: "--font-pretendard" });
 
 export const metadata: Metadata = {
   title: "이의있음 - Objection!",

@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 export type Counterargument = { title: string; description: string };
 
 const focus = (el: HTMLElement | null) => el?.focus();
@@ -17,6 +19,15 @@ export function Dialogue({
   onRestart: () => void;
 }) {
   const last = step === lines.length - 1;
+  const steppedAt = useRef(-Infinity);
+
+  function next(e: React.MouseEvent) {
+    // "다음 반론"을 연달아 누르다 같은 자리의 "다른 말 해보기"까지 눌러 결과를 잃지 않게 한다.
+    if (last) return e.timeStamp - steppedAt.current > 600 && onRestart();
+    steppedAt.current = e.timeStamp;
+    onStep(step + 1);
+  }
+
   return (
     <section
       aria-label="반대냥의 반론"
@@ -49,7 +60,7 @@ export function Dialogue({
             ref={focus}
             type="button"
             aria-describedby="line"
-            onClick={() => (last ? onRestart() : onStep(step + 1))}
+            onClick={next}
             className="h-12 flex-1 cursor-pointer bg-cream text-lg text-ink hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream active:translate-y-0.5"
           >
             {last ? "다른 말 해보기" : "다음 반론"}
