@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>이의있음!</title>
+  <link rel="icon" href="frog/idle.gif">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header>이의있음<span>!</span></header>
+
+    <section class="stage">
+      <p id="mine" class="mine" hidden></p>
+      <div id="bubble" class="bubble">
+        <p id="speech"></p>
+        <details id="sources" hidden>
+          <summary>참고한 자료</summary>
+          <ul></ul>
+        </details>
+      </div>
+      <img id="frog" class="frog" src="frog/idle.gif" alt="청개구리" width="320" height="280">
+      <p id="announce" class="sr-only" aria-live="polite"></p>
+    </section>
+
+    <form id="form">
+      <label id="label" for="input" class="sr-only">내 주장</label>
+      <textarea id="input" rows="2" maxlength="2000"></textarea>
+      <div class="buttons">
+        <button id="left" type="submit" class="primary">주장하기</button>
+        <button id="stop" type="button" hidden>그만하기</button>
+      </div>
+    </form>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

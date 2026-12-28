@@ -1,0 +1,28 @@
+:root { --ink: #2b2738; --green: #7ed767; --pink: #ff4f7b; --paper: #f3f8ec; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font: 16px/1.65 "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+.app { height: 100vh; height: 100dvh; max-width: 460px; margin: 0 auto; padding: 16px 20px 20px; display: flex; flex-direction: column; }
+header { font-size: 22px; font-weight: 800; }
+header span { color: var(--pink); }
+
+/* 말풍선은 위, 개구리는 가운데, 입력칸은 아래 */
+.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 12px 0; }
+.mine { align-self: flex-end; flex: none; max-width: 85%; max-height: 5.2em; overflow-y: auto; margin: 0; padding: 8px 14px; background: var(--ink); color: #fff; border-radius: 14px; white-space: pre-wrap; }
+.bubble { position: relative; min-height: 0; max-width: 100%; display: flex; flex-direction: column; background: #fff; border: 3px solid var(--ink); border-radius: 16px; padding: 14px 16px; overflow-y: auto; }
+.bubble p { margin: 0; white-space: pre-wrap; }
+.frog { flex: none; width: min(230px, 28vh); height: auto; image-rendering: pixelated; transform: translateX(6%); }
+details { margin-top: 14px; padding-top: 10px; border-top: 2px dashed #d9dfd0; font-size: 14px; }
+summary { cursor: pointer; font-weight: 700; }
+ul { margin: 6px 0 0; padding-left: 18px; }
+a { color: #23682a; }
+
+form { flex: none; display: grid; gap: 10px; }
+textarea { width: 100%; resize: none; font: inherit; color: inherit; padding: 10px 14px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; }
+.buttons { display: flex; gap: 10px; }
+button { flex: 1; font: inherit; font-weight: 700; color: var(--ink); padding: 12px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; cursor: pointer; }
+button.primary { background: var(--green); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
