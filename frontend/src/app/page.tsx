@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import type { Mood } from "./cat";
+import { Dialogue, type Counterargument } from "./dialogue";
 import { Cat, Room } from "./pixels";
 
 const GREETINGS: Record<string, string> = {
@@ -20,7 +22,27 @@ const EXAMPLES = [
   ["운동 쉴까?", "과제 내일 할래"],
 ];
 
+// 반론을 넘길 때마다 번갈아 짓는 자세
+const ARGUING: Mood[] = ["objection", "doubt"];
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+/** 연결에 실패하면 null, 성공하면 반론 목록(비어 있을 수 있다) */
+async function analyze(claim: string): Promise<Counterargument[] | null> {
+  try {
+    const res = await fetch(`${API_URL}/analyze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ claim }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) return null;
+    const { counterarguments } = await res.json();
+    return Array.isArray(counterarguments) ? counterarguments : null;
+  } catch {
+    return null;
+  }
+}
 
 // data-time은 layout.tsx의 스크립트가 바꾼다.
 function watchTime(onChange: () => void) {
@@ -36,9 +58,11 @@ export default function HomePage() {
   const [pets, setPets] = useState(0);
   const [topic, setTopic] = useState(0);
   const [claim, setClaim] = useState("");
+  const [lines, setLines] = useState<Counterargument[] | null>(null);
+  const [step, setStep] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
 
-  const mood = reaction ?? (claim ? "listening" : time === "night" ? "drowsy" : "idle");
+  const mood = reaction ?? (lines ? ARGUING[step % ARGUING.length] : claim ? "listening" : time === "night" ? "drowsy" : "idle");
 
   const busy = reaction === "thinking";
 
@@ -80,18 +104,22 @@ export default function HomePage() {
     }
     react("thinking", "음… 따져보는 중이다냥.");
     // 응답이 너무 빠르면 로딩이 번쩍이기만 하므로 최소 1.2초는 보여준다.
-    const [ok] = await Promise.all([
-      fetch(`${API_URL}/analyze`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ claim: claim.trim() }),
-        signal: AbortSignal.timeout(120_000),
-      }).then((res) => res.ok, () => false),
-      new Promise((resolve) => setTimeout(resolve, 1200)),
-    ]);
-    // TODO: 결과 화면이 생기면 응답을 넘기고 이동
-    if (ok) react("objection", "이의 있다냥! 결과 화면은 준비 중!");
-    else react("sorry", "연결이 안 된다냥. 다시 눌러줘!");
+    const [found] = await Promise.all([analyze(claim.trim()), new Promise((resolve) => setTimeout(resolve, 1200))]);
+    if (!found) return react("sorry", "연결이 안 된다냥. 다시 눌러줘!");
+    if (!found.length) return react("sorry", "반박할 말을 못 찾았다냥…");
+    setReaction(null);
+    setStep(0);
+    setLines(found);
+  }
+
+  function restart() {
+    flushSync(() => {
+      setLines(null);
+      setClaim("");
+      setSpeech(null);
+      setReaction(null);
+    });
+    input.current?.focus();
   }
 
   return (
@@ -110,57 +138,70 @@ export default function HomePage() {
         </button>
       </div>
 
-      <form
-        onSubmit={submit}
-        className="border-t-2 border-slate bg-ink px-5 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))]"
-      >
-        <fieldset disabled={busy} className="contents">
-          <p aria-live="polite" className="text-[22px] break-keep">
-            {speech ?? GREETINGS[time]}
-          </p>
+      {lines ? (
+        <Dialogue
+          claim={claim.trim()}
+          lines={lines}
+          step={step}
+          onStep={(next) => {
+            setReaction(null);
+            setStep(next);
+          }}
+          onRestart={restart}
+        />
+      ) : (
+        <form
+          onSubmit={submit}
+          className="border-t-2 border-slate bg-ink px-5 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))]"
+        >
+          <fieldset disabled={busy} className="contents">
+            <p aria-live="polite" className="text-[22px] break-keep">
+              {speech ?? GREETINGS[time]}
+            </p>
 
-          <textarea
-            ref={input}
-            value={claim}
-            onFocus={wake}
-            onChange={(e) => {
-              wake();
-              setClaim(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
-            aria-label="내 주장"
-            placeholder="네 생각을 말해봐"
-            maxLength={2000}
-            rows={2}
-            className="mt-3 block field-sizing-content max-h-28 min-h-16 w-full resize-none border-2 border-mist bg-transparent px-3 py-2 font-body text-[17px] leading-6 placeholder:text-mist focus:border-cream focus:outline-none"
-          />
+            <textarea
+              ref={input}
+              value={claim}
+              onFocus={wake}
+              onChange={(e) => {
+                wake();
+                setClaim(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              aria-label="내 주장"
+              placeholder="네 생각을 말해봐"
+              maxLength={2000}
+              rows={2}
+              className="mt-3 block field-sizing-content max-h-28 min-h-16 w-full resize-none border-2 border-mist bg-transparent px-3 py-2 font-body text-[17px] leading-6 placeholder:text-mist focus:border-cream focus:outline-none"
+            />
 
-          <div className="mt-2 text-base text-mist">
-            {EXAMPLES[topic].map((text) => (
-              <Choice
-                key={text}
-                onClick={() => {
-                  setClaim(text);
-                  input.current?.focus();
-                  react("doubt", "그거 진심이냥?");
-                }}
-              >
-                {text}
-              </Choice>
-            ))}
-            <Choice onClick={() => setTopic((topic + 1) % EXAMPLES.length)}>다른 주제 보기</Choice>
-          </div>
+            <div className="mt-2 text-base text-mist">
+              {EXAMPLES[topic].map((text) => (
+                <Choice
+                  key={text}
+                  onClick={() => {
+                    setClaim(text);
+                    input.current?.focus();
+                    react("doubt", "그거 진심이냥?");
+                  }}
+                >
+                  {text}
+                </Choice>
+              ))}
+              <Choice onClick={() => setTopic((topic + 1) % EXAMPLES.length)}>다른 주제 보기</Choice>
+            </div>
 
-          <button className="mt-3 h-12 w-full cursor-pointer bg-cream text-lg text-ink hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream active:translate-y-0.5 disabled:cursor-default disabled:bg-mist">
-            {busy ? "분석 중" : "말해보기"}
-          </button>
-        </fieldset>
-      </form>
+            <button className="mt-3 h-12 w-full cursor-pointer bg-cream text-lg text-ink hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream active:translate-y-0.5 disabled:cursor-default disabled:bg-mist">
+              {busy ? "분석 중" : "말해보기"}
+            </button>
+          </fieldset>
+        </form>
+      )}
     </main>
   );
 }
