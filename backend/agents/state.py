@@ -22,8 +22,10 @@ class AgentState(TypedDict, total=False):
     last_sid: int           # 마지막으로 붙인 자료 번호
     research_log: list      # 조사할 때마다 무엇을 어떻게 찾았는지 기록
     search_failed: bool
-    report: str             # 사용자에게 보여 줄 최종 답변
-    shown_ids: list         # 답변에 보여 준 반론 id (순서대로 반론 1, 2, 3)
+    report: str             # 사용자에게 처음 보여 줄 짧은 답변
+    details: list           # 더보기를 누르면 보여 줄 자세한 근거와 출처
+    shorts: dict            # 반론 id → 한두 줄 근거
+    shown_ids: list         # 답변에 보여 준 반론 id (순서대로 근거 하나, 둘)
 
 
 def targets_by_id(state):

@@ -26,7 +26,7 @@ def error(status, code, message):
 
 
 def not_found():
-    return error(404, "not_found", "이 토론을 찾을 수 없어요. 처음부터 다시 시작해 주세요.")
+    return error(404, "not_found", "이 토론을 찾을 수 없다냥. 처음부터 다시 시작해 달라냥.")
 
 
 @app.get("/health")
@@ -61,7 +61,7 @@ def reply(debate_id: str, req: ReplyRequest):
     if session is None:
         return not_found()
     if not session.begin_reply(req.message):
-        return error(409, "not_ready", "아직 답을 준비하고 있어요. 조금만 기다려 주세요.")
+        return error(409, "not_ready", "아직 답을 준비하고 있다냥. 조금만 기다려 달라냥.")
     debates.run_later(session.answer_reply, req.message)
     return session
 
@@ -81,7 +81,7 @@ def analyze(req: ClaimRequest):
         return error(503, **{"code": session.error["error"], "message": session.error["message"]})
     answer = session.messages[-1]
     return AnalyzeResponse(claim=req.claim, reply=answer["text"], counterarguments=session.counterarguments,
-                           sources=answer["sources"])
+                           details=answer["details"])
 
 
 # 시연용 화면: http://localhost:8000 (다른 주소들보다 아래에 있어야 해요)

@@ -4,6 +4,7 @@ import io
 import ipaddress
 import re
 import socket
+from datetime import date
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -178,6 +179,39 @@ def check_source(src, found):
     # v10: 직접 확인한 자료는 원문 일부(excerpt)를 붙여 둬요. 숫자 확인도 이 원문으로 해요
     src["excerpt"] = excerpt(src.get("quote"), page) if src["check"] == "확인됨" else ""
     return src
+
+
+def evidence_text(src):
+    """이 자료에서 숫자를 믿어도 되는 글(제목, 대상, 연도, 인용, 확인된 요약, 원문 일부)을 모아요."""
+    summary = src.get("summary") if src.get("summary_ok") else ""
+    return " ".join(str(x or "") for x in (src.get("title"), src.get("covers"), src.get("year"), src.get("quote"),
+                                           summary, src.get("excerpt")))
+
+
+YEAR = re.compile(r"(?<!\d)20\d\d(?!\d)")
+
+
+def stale_numbers(text, sources):
+    """옛날 숫자를 연도 없이 말하고 있으면 [(숫자, 그 숫자의 연도)]를 돌려줘요.
+    원문에서 숫자와 가장 가까운 연도를 그 숫자의 연도로 보고, 자료의 가장 최근 연도와 비교해요."""
+    this_year = date.today().year
+    out = []
+    for number in dict.fromkeys(re.findall(r"\d[\d,]*(?:\.\d+)?", YEAR.sub(" ", text or ""))):
+        for src in sources:
+            page = src.get("excerpt") or ""
+            years = [int(y) for y in YEAR.findall(f"{src.get('title')} {src.get('year')} {page}") if int(y) <= this_year]
+            spots = [m.start() for m in re.finditer(rf"(?<![\d.,]){re.escape(number)}(?![\d]|[.,]\d)", page)]
+            near = []
+            for spot in spots:
+                around = [(abs(m.start() - spot), int(m.group())) for m in YEAR.finditer(page)
+                          if abs(m.start() - spot) <= 120 and int(m.group()) <= this_year]
+                if around:
+                    near.append(min(around)[1])
+            # 한 곳이라도 최근 연도 옆에 나오거나 연도를 알 수 없으면 문제 삼지 않아요
+            if near and len(near) == len(spots) and max(near) < max(years) and str(max(near)) not in text:
+                out.append((number, max(near)))
+                break
+    return out
 
 
 def count_checks(sources):

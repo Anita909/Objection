@@ -15,24 +15,32 @@ class ReplyRequest(BaseModel):
 
 
 class Source(BaseModel):
-    counter_id: str | None  # C1~C3: 그 반론의 근거, K·P: 핵심 사실, D: 토론 중 찾은 자료
     title: str
     publisher: str
     url: str
     check: str
 
 
+class Detail(BaseModel):
+    """더보기를 누르면 보여 줄 자세한 설명 한 덩어리"""
+    counter_id: str | None  # 어느 반론의 설명인지. 핵심 사실이나 재주장 답변이면 null
+    title: str
+    text: str
+    sources: list[Source]
+
+
 class Counterargument(BaseModel):
     id: str
     title: str
-    description: str
+    description: str  # 한두 줄 근거
+    detail: str       # 더보기에 보여 줄 자세한 설명
     strength: str
 
 
 class Message(BaseModel):
     role: Literal["user", "frog"]
-    text: str
-    sources: list[Source]
+    text: str              # 처음 보여 줄 짧은 글
+    details: list[Detail]  # 더보기 내용
 
 
 class Event(BaseModel):
@@ -59,4 +67,4 @@ class AnalyzeResponse(BaseModel):
     claim: str
     reply: str
     counterarguments: list[Counterargument]
-    sources: list[Source]
+    details: list[Detail]

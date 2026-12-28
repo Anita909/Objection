@@ -23,32 +23,34 @@ def reply_for(prompt):
                     quote="이 문장은 페이지 어디에도 없는 지어낸 문장이에요")
         return ([] if cid == "C3" else [dict(SOURCE, counter_id=cid)]) + [fake]
     if prompt.startswith("너는 토론 상대야. 아래 주장 분석"):
-        return [{"id": "C1", "kind": "evidence", "title": "잘 만든 폴더블은 뒤지지 않아요", "description": "제품마다 달라요.",
+        return [{"id": "C1", "kind": "evidence", "title": "잘 만든 폴더블은 뒤지지 않는다", "description": "제품마다 달라요.",
                  "source_sids": ["S1"], "search_queries": []},
-                {"id": "C2", "kind": "logic", "title": "모두에게 안 맞는 것과 살 이유가 없는 것은 달라요",
+                {"id": "C2", "kind": "logic", "title": "모두에게 안 맞는 것과 살 이유가 없는 것은 다르다",
                  "description": "사람마다 쓰임이 달라요.", "source_sids": [], "search_queries": []},
-                {"id": "C3", "kind": "evidence", "title": "값이 떨어지고 있어요", "description": "가격이 변해요.",
+                {"id": "C3", "kind": "evidence", "title": "값이 떨어지고 있다", "description": "가격이 변해요.",
                  "source_sids": [], "search_queries": ["폴더블 가격"]}]
     if prompt.startswith("너는 깐깐한 논리 검증관이야"):
-        def item(cid, strength, fits, line=""):
+        def item(cid, strength, fits, line="", effect="반론을 도움"):
             return {"counter_id": cid, "direction": "반박", "direction_reason": "", "strength": strength,
-                    "fit_sources": fits, "reasons": [], "weaknesses": [], "evidence_line": line,
-                    "limit_for_user": "다만 미국 조사예요." if fits else ""}
-        return {"per_counter": [item("C1", "강함", ["S1"], "테스트조사원에 따르면 삼성 폴더블은 80점이에요."),
+                    "fit_sources": fits, "reasons": [], "weaknesses": [], "evidence_line": line, "line_effect": effect,
+                    "limit_for_user": "다만 미국 조사다." if fits else ""}
+        return {"per_counter": [item("C1", "강함", ["S1"], "테스트조사원에 따르면 2026년 삼성 폴더블은 80점이다."),
                                 item("C2", "강함", []), item("C3", "강함", [])],
-                "key_fact": {"sids": ["S1"], "statement": "폴더블은 72점, 플래그십은 82점이에요.", "relation": "지지",
-                             "relation_reason": "", "user_reaction": "맞는 말씀이에요"}}
+                "key_fact": {"sids": ["S1"], "statement": "폴더블은 72점, 플래그십은 82점이다.", "relation": "지지",
+                             "relation_reason": "", "user_reaction": "맞는 말이다"}}
     if prompt.startswith("너는 검색 전문가야"):
         return {"C3": {"queries": ["폴더블 중고가", "foldable price trend"], "why": "가격 자료를 더 찾아볼게요"}}
-    if '"opening"' in prompt or "- opening:" in prompt:
-        return {"opening": "그렇게 생각하실 수 있어요.", "pivot": "다만 살 이유가 없다고 하기엔 조금 성급해 보여요.",
-                "per_counter": [{"counter_id": "C1", "point": "평균만 보면 좋은 제품이 가려질 수 있어요.", "evidence": ""},
-                                {"counter_id": "C2", "point": "큰 화면이 꼭 필요한 사람도 있을 수 있어요.", "evidence": ""}],
-                "question": "좋은 제품이 있다면, 그래도 살 이유가 없다고 보세요?"}
-    if "- empathy:" in prompt:
-        return {"empathy": "걱정되실 만해요.", "concede": "가격이 부담인 건 맞아요.", "reply": "그래도 오래 쓰면 달라질 수 있어요.",
-                "stance_line": "그래도 제 생각은, 살 이유가 분명히 있어요.", "evidence": ["테스트조사원"], "still_standing": [],
-                "question": "오래 쓴다면, 그래도 비싸다고 보세요?"}
+    if "- lead:" in prompt:
+        return {"lead": "만족도는 일반 폰이 더 높은 게 맞다냥. 그래도 살 이유가 없다고 하긴 이르다냥.",
+                "per_counter": [
+                    {"counter_id": "C1", "short": "2026년 미국 조사에서 삼성 폴더블은 80점, 고급폰 82점과 비슷했다냥.",
+                     "point": "평균만 보면 좋은 제품이 가려질 수 있다냥."},
+                    {"counter_id": "C2", "short": "나한테 안 맞는 것과 살 이유가 없는 건 다르다냥.",
+                     "point": "큰 화면이 꼭 필요한 사람도 있을 수 있다냥."}],
+                "question": "잘 만든 것도 있는데, 정말 살 이유가 없겠냥?"}
+    if "- concede:" in prompt:
+        return {"concede": "비싼 건 맞다냥.", "answer": "그래도 오래 쓰면 값어치를 할 수 있다냥.", "used_sids": ["S1"],
+                "question": "오래 쓴다면, 그래도 비싸냥?", "detail": "2026년 미국 조사에서 삼성 폴더블은 80점이었다냥. 가격을 직접 비교한 조사는 아니다냥."}
     raise AssertionError("모르는 프롬프트: " + prompt[:60])
 
 

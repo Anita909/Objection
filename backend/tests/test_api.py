@@ -9,10 +9,13 @@ from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
 
+import fake_ai  # noqa: E402
 from fake_ai import FakeClient, fake_fetch  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from agents import llm, sources  # noqa: E402
+from agents.logic_checker import _checked_line  # noqa: E402
+from agents.text_tools import tidy  # noqa: E402
 from config import settings  # noqa: E402
 from main import app  # noqa: E402
 
@@ -48,17 +51,27 @@ class ApiTest(unittest.TestCase):
         data = first.json()
         self.assertEqual(data["status"], "ready", data)
         answer = data["messages"][-1]
-        self.assertIn("72점", answer["text"])                     # 핵심 사실을 솔직하게 말해요
-        self.assertIn("삼성 폴더블은 80점", answer["text"])
-        self.assertEqual([c["id"] for c in data["counterarguments"]], ["C1", "C2"])  # 근거를 못 찾은 C3는 빼요
-        self.assertEqual([s["url"] for s in answer["sources"]], ["https://survey.example.org/foldable"])
-        self.assertTrue({"analyze", "scout", "counter", "research", "check", "requery", "report"}
+        lead, one, two, question = answer["text"].split("\n\n")
+        self.assertTrue(one.startswith("근거 하나, 2026년 미국 조사에서"))
+        self.assertTrue(two.startswith("근거 둘, 내 생각엔"))        # 자료가 없는 근거는 의견이라고 밝혀요
+        self.assertTrue(question.endswith("냥?"))
+        self.assertLess(len(answer["text"]), 220)
+        self.assertNotIn("요.", answer["text"])                     # 냥체만 써요
+        self.assertNotIn("테스트조사원", answer["text"])             # 출처와 자세한 근거는 더보기에만 있어요
+        self.assertEqual([d["title"][:4] for d in answer["details"][1:]], ["근거 하", "근거 둘"])
+        self.assertIn("72점", answer["details"][0]["text"])         # 핵심 사실을 솔직하게 말해요
+        self.assertEqual(answer["details"][1]["sources"][0]["url"], "https://survey.example.org/foldable")
+        self.assertEqual([c["id"] for c in data["counterarguments"]], ["C1", "C2"])
+        self.assertIn("80점", data["counterarguments"][0]["description"])
+        self.assertTrue({"analyze", "scout", "counter", "research", "check", "report"}
                         <= {e["step"] for e in data["events"]})
 
         path = f"/debates/{data['id']}"
         self.assertEqual(self.api.post(path + "/replies", json={"message": "그래도 비싸잖아"}).status_code, 202)
         second = self.wait(data["id"])
-        self.assertIn("그래도 제 생각은", second.json()["messages"][-1]["text"])
+        again = second.json()["messages"][-1]
+        self.assertLess(len(again["text"]), 190)
+        self.assertEqual(len(again["details"][0]["sources"]), 1)
         self.assertEqual(len(second.json()["messages"]), 4)
         self.assertTrue(any('"counter_id": "D"' in p for p in self.ai.prompts))  # 재주장마다 새 자료를 찾아요
 
@@ -92,11 +105,40 @@ class ApiTest(unittest.TestCase):
 
     def test_analyze_returns_everything_at_once(self):
         data = self.api.post("/analyze", json={"claim": "폴더블 폰은 살 이유가 없다"}).json()
-        self.assertEqual(set(data), {"claim", "reply", "counterarguments", "sources"})
+        self.assertEqual(set(data), {"claim", "reply", "counterarguments", "details"})
         self.assertIn("80점", data["reply"])
 
     def test_demo_page(self):
         self.assertIn("개구리", self.api.get("/").text)
+
+    def test_old_number_is_not_told_as_new(self):
+        page = {"title": "US interest in foldable phones", "year": 2026,
+                "excerpt": "Interest has cooled. In 2024, 37% of Americans were not interested. In 2026, 53% are not interested."}
+        self.assertEqual(sources.stale_numbers("미국인 37%가 관심이 없다냥.", [page]), [("37", 2024)])
+        self.assertEqual(sources.stale_numbers("2024년엔 미국인 37%가 관심이 없었다냥.", [page]), [])
+        self.assertEqual(sources.stale_numbers("미국인 53%가 관심이 없다냥.", [page]), [])
+
+    def test_line_that_helps_the_claim_is_dropped(self):
+        src = {"counter_id": "C1", "check": "확인됨", "fits": True, "year": 2026, "excerpt": "In 2026, 53% are not interested."}
+        line = {"evidence_line": "2026년 53%가 관심이 없다.", "line_effect": "주장을 도움"}
+        self.assertEqual(_checked_line(line, "C1", [src]), "")
+        self.assertEqual(_checked_line(dict(line, line_effect="반론을 도움"), "C1", [src]), "2026년 53%가 관심이 없다냥.")
+
+    def test_bad_short_answer_falls_back_to_checked_text(self):
+        bad = {"lead": "맞다냥. 99%가 그렇다냥.", "question": "77%라도 그렇냥?",
+               "per_counter": [{"counter_id": "C1", "short": "91%가 만족했다냥."}]}
+        real = fake_ai.reply_for
+        with mock.patch.object(fake_ai, "reply_for", lambda p: bad if "- lead:" in p else real(p)):
+            text = self.start().json()["messages"][-1]["text"]
+        for number in ("99", "77", "91"):
+            self.assertNotIn(number, text)
+        self.assertIn("근거 하나, 테스트조사원에 따르면 2026년 삼성 폴더블은 80점이다냥.", text)
+
+    def test_cat_speech(self):
+        for before, after in (("80점이에요.", "80점이다냥."), ("비슷했습니다", "비슷했다냥"), ("중요합니다.", "중요하다냥."),
+                              ("살 이유가 없을까요?", "살 이유가 없을까냥?"), ("다르다냥.", "다르다냥."), ("82점", "82점"),
+                              ("더 찾아볼게요", "더 찾아보겠다냥"), ("아닙니다.", "아니다냥."), ("확인이 필요", "확인이 필요")):
+            self.assertEqual(tidy(before), after)
 
     def test_private_addresses_are_not_opened(self):
         for url in ("http://127.0.0.1/", "http://192.168.0.1/", "http://169.254.169.254/"):

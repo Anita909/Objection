@@ -66,7 +66,7 @@ workflow = build_graph()
 
 def run_agent(claim: str) -> AgentState:
     """주장 하나를 처음부터 끝까지 반박해요. 사용자에게 보여 줄 답변은 result["report"]에 있어요."""
-    emit("start", f"'{claim}', 흥미로운 주장이에요, 제가 반박해볼게요.")
+    emit("start", f"'{claim}', 흥미로운 주장이다냥, 내가 반박해보겠다냥.")
     result = workflow.invoke({"claim": claim}, {"recursion_limit": 30})
-    emit("done", "정리를 마쳤어요!")
+    emit("done", "정리를 마쳤다냥!")
     return result

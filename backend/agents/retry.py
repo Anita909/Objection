@@ -33,7 +33,7 @@ def fix_counter(state):
         if c["id"] in state["misdirected"] and c["id"] in new:
             c = dict(new[c["id"]], id=c["id"])
             fixed.append(c["id"])
-            emit("counter", f"새 {counter_no(c['id'])}: {c['title']}", counter_id=c["id"])
+            emit("counter", f"새 {counter_no(c['id'])}: {tidy(c['title'])}", counter_id=c["id"])
         updated.append(c)
     lost = [cid for cid in state["misdirected"] if cid not in fixed]  # 새로 못 만든 건 빼요
     # 옛 반론의 자료는 다시 자료 모음(P)으로 돌려놓고, 새 반론이 고른 자료를 붙여요
@@ -60,7 +60,7 @@ def re_query(state):
                 "weaknesses": evals.get(cid, {}).get("weaknesses", []) if cid != "K" else ["주장에 직접 답하는 통계를 못 찾음"],
                 "tried_queries": tried.get(cid, [])}
                for cid in state["weak_ids"] if cid in by_id]
-    emit("requery", "같은 검색어로는 한계가 있으니, 다른 각도로 검색어를 바꿔 볼게요")
+    emit("requery", "같은 검색어로는 한계가 있으니, 다른 각도로 검색어를 바꿔 보겠다냥")
     new_queries, _ = ask_json(REQUERY_PROMPT.format(scope=state["analysis"].get("scope"),
                                                     targets=json.dumps(targets, ensure_ascii=False)))
 
@@ -83,7 +83,7 @@ def re_query(state):
                 dev(f"{c['id']}: 새 검색어가 이미 써 본 것과 같아요")
                 return c
             c["search_queries"] = fresh
-            emit("requery", tidy(f"{counter_no(c['id'])}: {q.get('why') or '검색어를 바꿔서 다시 찾아볼게요'}"),
+            emit("requery", tidy(f"{counter_no(c['id'])}: {q.get('why') or '검색어를 바꿔서 다시 찾아보겠다냥'}"),
                  counter_id=c["id"], old=old, new=c["search_queries"])
         return c
 

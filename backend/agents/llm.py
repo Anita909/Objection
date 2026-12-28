@@ -92,7 +92,7 @@ def _record(resp):
 def _get_client():
     global _client
     if not settings.openai_api_key:
-        raise AgentError("no_api_key", "서버에 OpenAI 키가 아직 없어요. .env 파일에 OPENAI_API_KEY를 넣고 서버를 다시 켜 주세요.")
+        raise AgentError("no_api_key", "서버에 OpenAI 키가 아직 없다냥. .env 파일에 OPENAI_API_KEY를 넣고 서버를 다시 켜 달라냥.")
     if _client is None:
         _client = openai.OpenAI(api_key=settings.openai_api_key, max_retries=0)  # 재시도는 generate()가 직접 해요
     return _client
@@ -102,7 +102,7 @@ def generate(prompt, search=False, max_tokens=8000, effort="low"):
     """AI를 한 번 불러요. 서버가 바쁘면 기다렸다 다시 해요. (답변 글 text, 원래 응답 raw)를 담아 돌려줘요."""
     if total.usd >= settings.session_budget_usd:
         dev(f"정해 둔 금액({won(settings.session_budget_usd)})을 다 썼어요. .env의 SESSION_BUDGET_USD를 늘리거나 서버를 다시 켜면 이어서 할 수 있어요.")
-        raise AgentError("daily_limit", "오늘은 여기까지 이야기할게요. 다음에 또 반박해 드릴게요!")
+        raise AgentError("daily_limit", "오늘은 여기까지다냥. 다음에 또 반박해 주겠다냥!")
     client = _get_client()
     kwargs = dict(model=settings.openai_model, input=prompt, reasoning={"effort": effort}, max_output_tokens=max_tokens)
     if search:
@@ -121,22 +121,22 @@ def generate(prompt, search=False, max_tokens=8000, effort="low"):
             return SimpleNamespace(text=resp.output_text or "", raw=resp)
         except openai.AuthenticationError as e:
             dev("OpenAI 키가 올바르지 않아요. .env의 OPENAI_API_KEY를 확인해 주세요.")
-            raise AgentError("bad_api_key", "서버의 OpenAI 키가 올바르지 않아요. .env 파일을 확인해 주세요.") from e
+            raise AgentError("bad_api_key", "서버의 OpenAI 키가 올바르지 않다냥. .env 파일을 확인해 달라냥.") from e
         except openai.RateLimitError as e:
             last_error = e
             if "insufficient_quota" in str(e):
                 dev("API 계정 잔액이 바닥났어요. OpenAI 결제 페이지에서 충전해 주세요.")
-                raise AgentError("daily_limit", "오늘은 여기까지 이야기할게요. 다음에 또 반박해 드릴게요!") from e
+                raise AgentError("daily_limit", "오늘은 여기까지다냥. 다음에 또 반박해 주겠다냥!") from e
             reason = "분당 한도(429)"
         except (openai.InternalServerError, openai.APIConnectionError) as e:  # 시간 초과도 여기에 들어가요
             last_error = e
             reason = f"서버 오류 {type(e).__name__}"
         if attempt < RETRIES - 1:
             wait = 5 * 2 ** attempt
-            emit("wait", "잠깐 숨 고를게요.")
+            emit("wait", "잠깐 숨 고르겠다냥.")
             dev(f"{reason}, {wait}초 뒤 다시 시도")
             time.sleep(wait)
-    raise AgentError("busy", "지금은 답을 드리기 어려워요. 몇 분 뒤에 다시 해 볼게요.") from last_error
+    raise AgentError("busy", "지금은 답하기 어렵다냥. 몇 분 뒤에 다시 말해 달라냥.") from last_error
 
 
 def parse_json(text):

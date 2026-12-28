@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from agents import Debate, run_agent
 from agents.llm import AgentError, Meter, meter, report_cost
 from agents.progress import dev, listener
-from agents.sources import CONFIRMED
+from agents.text_tools import tidy
 from config import settings
 
 MAX_DEBATES = 100  # 이보다 많아지면 오래된 토론부터 잊어요
@@ -24,7 +24,7 @@ class DebateSession:
         self.claim = claim
         self.status = "working"     # working: 생각 중 / ready: 답변 완료 / error: 실패
         self.events = []            # 이번 답변의 진행 문구
-        self.messages = [{"role": "user", "text": claim, "sources": []}]
+        self.messages = [{"role": "user", "text": claim, "details": []}]
         self.counterarguments = []
         self.error = None
         self.debate = None          # 첫 답변이 나온 뒤에 생겨요
@@ -36,7 +36,7 @@ class DebateSession:
             if self.status == "working" or self.debate is None:
                 return False
             self.status, self.error, self.events = "working", None, []
-            self.messages.append({"role": "user", "text": message, "sources": []})
+            self.messages.append({"role": "user", "text": message, "details": []})
             return True
 
     def answer_claim(self):
@@ -44,7 +44,7 @@ class DebateSession:
             result = run_agent(self.claim)
             self.debate = Debate(result)
             self.counterarguments = _public_counters(result)
-            return result["report"], _used_sources(result)
+            return result["report"], result["details"]
         self._run("첫 답변", work)
 
     def answer_reply(self, message):
@@ -56,15 +56,15 @@ class DebateSession:
         meter.set(cost)
         listener.set(lambda step, message: self.events.append({"step": step, "message": message}))
         try:
-            text, sources = work()
-            self.messages.append({"role": "frog", "text": text, "sources": _public_sources(sources)})
+            text, details = work()
+            self.messages.append({"role": "frog", "text": text, "details": _public_details(details)})
             self.status = "ready"
         except Exception as e:
             if isinstance(e, AgentError):
                 self.error = {"error": e.code, "message": str(e)}
             else:  # 예상 못 한 오류의 자세한 내용은 터미널에만 남겨요
                 dev(traceback.format_exc())
-                self.error = {"error": "failed", "message": "앗, 답변을 만들다가 꼬였어요. 한 번 더 말씀해 주실래요?"}
+                self.error = {"error": "failed", "message": "앗, 답변을 만들다가 꼬였다냥. 한 번 더 말해 주겠냥?"}
             if self.debate is not None:
                 self.messages.pop()  # 답하지 못한 재주장은 빼서, 같은 말을 다시 보낼 수 있게 해요
             self.status = "error"
@@ -75,19 +75,15 @@ class DebateSession:
 def _public_counters(result):
     evals = {i["counter_id"]: i for i in result["logic_check"]["per_counter"]}
     by_id = {c["id"]: c for c in result["counterarguments"]}
-    return [{"id": cid, "title": by_id[cid]["title"], "description": by_id[cid].get("description") or "",
+    detail = {d["counter_id"]: d["text"] for d in result["details"]}
+    return [{"id": cid, "title": tidy(by_id[cid]["title"]), "description": result["shorts"][cid], "detail": detail[cid],
              "strength": evals.get(cid, {}).get("strength") or "약함"} for cid in result["shown_ids"]]
 
 
-def _used_sources(result):
-    """답변에 실제로 쓴 자료(보여 준 반론의 근거와 핵심 사실)만 골라요."""
-    return [s for s in result["sources"] if s.get("check") in CONFIRMED and s.get("fits")
-            and (s.get("key") or s.get("counter_id") in result["shown_ids"])]
-
-
-def _public_sources(sources):
-    return [{"counter_id": s.get("counter_id"), "title": str(s.get("title") or ""),
-             "publisher": str(s.get("publisher") or ""), "url": s["url"], "check": s["check"]} for s in sources]
+def _public_details(details):
+    return [{"counter_id": d["counter_id"], "title": d["title"], "text": d["text"],
+             "sources": [{"title": str(s.get("title") or ""), "publisher": str(s.get("publisher") or ""),
+                          "url": s["url"], "check": s["check"]} for s in d["sources"]]} for d in details]
 
 
 _sessions: dict[str, DebateSession] = {}

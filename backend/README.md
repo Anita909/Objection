@@ -61,11 +61,11 @@ uvicorn main:app
 | `agents/research.py` | 4. 자료가 부족한 반론만 더 찾아요 |
 | `agents/logic_checker.py` | 5. 자료가 반론을 정말 뒷받침하는지 따져요 |
 | `agents/retry.py` | 약한 반론은 검색어를 바꾸고, 방향이 틀린 반론은 새로 만들어요 |
-| `agents/report.py` | 6. 개구리가 할 말로 정리해요 |
+| `agents/report.py` | 6. 짧은 답과 더보기 내용으로 정리해요. 근거 수와 글자 수도 여기서 정해요 |
 | `agents/debate.py` | 재주장에 다시 반박해요 |
 | `agents/prompts.py` | AI에게 주는 지시문. 말투는 `PARTNER_STYLE`에 있어요 |
 | `agents/sources.py` | 출처 주소를 직접 열어 진짜인지 확인해요 |
-| `agents/text_tools.py` | 말투와 숫자를 코드로 다듬고 확인해요 |
+| `agents/text_tools.py` | 냥체 말투와 숫자를 코드로 다듬고 확인해요 |
 | `agents/llm.py` | AI를 부르고 비용을 세요. AI를 바꿀 때 고치는 곳이에요 |
 | `agents/progress.py` | 진행 문구를 화면용과 개발자용으로 나눠 보내요 |
 | `static/` | 시연 화면과 개구리 GIF |
@@ -93,13 +93,25 @@ uvicorn main:app
   "id": "…", "claim": "퇴사할까?", "status": "ready",
   "events": [{ "step": "scout", "message": "자료부터 넓게 찾아볼게요" }],
   "messages": [
-    { "role": "user", "text": "퇴사할까?", "sources": [] },
-    { "role": "frog", "text": "…", "sources": [{ "counter_id": "C1", "title": "…", "publisher": "…", "url": "…", "check": "확인됨" }] }
+    { "role": "user", "text": "퇴사할까?", "details": [] },
+    {
+      "role": "frog",
+      "text": "짧은 의견\n\n근거 하나, …\n\n근거 둘, …\n\n질문",
+      "details": [
+        { "counter_id": "C1", "title": "근거 하나. …", "text": "자세한 설명",
+          "sources": [{ "title": "…", "publisher": "…", "url": "…", "check": "확인됨" }] }
+      ]
+    }
   ],
-  "counterarguments": [{ "id": "C1", "title": "…", "description": "…", "strength": "보통" }],
+  "counterarguments": [
+    { "id": "C1", "title": "…", "description": "한두 줄 근거", "detail": "자세한 설명", "strength": "보통" }
+  ],
   "error": null
 }
 ```
+
+- 처음에는 `text`만 보여 주고, `details`는 **더보기**를 눌렀을 때 보여 주면 돼요.
+- `POST /analyze`는 `reply`(짧은 답), `counterarguments`, `details`를 한 번에 돌려줘요.
 
 실패하면 `status`가 `error`가 되고 `error`에 `{"error": "daily_limit", "message": "…"}`처럼 담겨요. `step`에 따라 개구리 표정을 바꾸는 표는 `static/app.js`의 `FACE`에 있어요.
 

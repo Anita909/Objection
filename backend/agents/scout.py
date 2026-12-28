@@ -11,7 +11,7 @@ def scout(state):
                    "evidence_scope": analysis.get("scope"),
                    "search_queries": analysis.get("scout_queries") or analysis.get("key_issues") or [state["claim"]]}
     targets = [pool_target] + ([state["key_target"]] if state.get("key_target") else [])
-    emit("scout", "반론을 만들기 전에, 이 주제를 다룬 자료부터 넓게 찾아볼게요")
+    emit("scout", "반론을 만들기 전에, 이 주제를 다룬 자료부터 넓게 찾아보겠다냥")
     found_sources, found, searched = search(targets)
     sources = []
     for s in found_sources:
@@ -21,8 +21,8 @@ def scout(state):
                 sources.append(dict(s, round=0, sid=f"S{len(sources) + 1}"))
     good = sum(s["check"] in CONFIRMED for s in sources)
     dropped = len(sources) - good
-    msg = f"믿을 만한 자료 {good}개를 찾았어요" + (f" (페이지에서 확인이 안 되는 자료 {dropped}개는 걸러 냈어요)" if dropped else "")
-    emit("scout", msg + ". 이 자료를 보고 반박할 거리를 골라 볼게요", good=good, dropped=dropped)
+    msg = f"믿을 만한 자료 {good}개를 찾았다냥" + (f" (페이지에서 확인이 안 되는 자료 {dropped}개는 걸러 냈다냥)" if dropped else "")
+    emit("scout", msg + ". 이 자료를 보고 반박할 거리를 골라 보겠다냥", good=good, dropped=dropped)
     log = {"round": 0, "counter_ids": [t["id"] for t in targets], "reason": "scout",
            "queries": {t["id"]: t.get("search_queries", []) for t in targets},
            "searched": searched, "found": count_checks(sources)}

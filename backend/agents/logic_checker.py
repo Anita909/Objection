@@ -4,11 +4,12 @@ import json
 from agents.llm import ask_json
 from agents.progress import dev, emit
 from agents.prompts import CHECK_PROMPT
-from agents.sources import CONFIRMED, usable
+from agents.report import MAX_SHOWN
+from agents.sources import CONFIRMED, evidence_text, stale_numbers, usable
 from agents.state import MAX_RERESEARCH, is_logic, targets_by_id
 from agents.text_tools import counter_no, eun, tidy, unknown_numbers
 
-REACTION_OF = {"지지": "맞는 말씀이에요", "반대": "다시 생각해 볼 점이에요", "섞임": "반반이에요"}
+REACTION_OF = {"지지": "맞는 말이다", "반대": "다시 생각해 볼 점이다", "섞임": "반반이다"}
 
 
 def _key_fact(raw, sources, claim):
@@ -23,12 +24,14 @@ def _key_fact(raw, sources, claim):
     if not sids or not statement or raw.get("relation") not in ("지지", "반대", "섞임"):
         return None
     # 숫자는 페이지에서 확인된 글(제목, 대상, 인용, 확인된 요약)과 사용자의 주장에 있는 것만 허용해요
-    allowed = claim + " " + " ".join(
-        f"{pool[i].get('title', '')} {pool[i].get('covers', '')} {pool[i].get('year', '')} {pool[i].get('quote', '')} "
-        f"{pool[i].get('summary', '') if pool[i].get('summary_ok') else ''} {pool[i].get('excerpt', '')}" for i in sids)
+    allowed = claim + " " + " ".join(evidence_text(pool[i]) for i in sids)
     extra = unknown_numbers(statement, allowed)
     if extra:
         dev(f"핵심 사실에 자료에 없는 숫자 {extra} → 버림")
+        return None
+    stale = stale_numbers(statement, [pool[i] for i in sids])
+    if stale:
+        dev(f"핵심 사실이 옛 숫자를 연도 없이 씀 {stale} → 버림")
         return None
     relation = raw["relation"]
     if REACTION_OF[relation] != raw.get("user_reaction"):
@@ -38,15 +41,21 @@ def _key_fact(raw, sources, claim):
             "publishers": sorted({pool[i].get("publisher") or "" for i in sids} - {""})}
 
 
-def _checked_line(line, cid, sources):
-    """검증관이 쓴 근거 문장(evidence_line)의 숫자가 그 반론 자료의 원문에 있는지 확인해요. 없으면 버려요."""
-    line = tidy(line or "")
+def _checked_line(item, cid, sources):
+    """검증관이 쓴 근거 문장(evidence_line)을 코드로 다시 확인해요.
+    원문에 없는 숫자, 연도를 밝히지 않은 옛 숫자, 오히려 주장을 돕는 문장은 버려요."""
+    line = tidy(item.get("evidence_line") or "")
     mine = [x for x in sources if x.get("counter_id") == cid and x.get("check") in CONFIRMED and x.get("fits", True)]
     if not line or not mine:
         return ""
-    allowed = " ".join(f"{x.get('title', '')} {x.get('covers', '')} {x.get('year', '')} {x.get('quote', '')} "
-                       f"{x.get('summary', '') if x.get('summary_ok') else ''} {x.get('excerpt', '')}" for x in mine)
-    extra = unknown_numbers(line, allowed)
+    if item.get("line_effect") != "반론을 도움":
+        dev(f"{cid} 근거 문장이 반론을 돕지 않음 ({item.get('line_effect')}) → 버림: {line}")
+        return ""
+    stale = stale_numbers(line, mine)
+    if stale:
+        dev(f"{cid} 근거 문장이 옛 숫자를 연도 없이 씀 {stale} → 버림: {line}")
+        return ""
+    extra = unknown_numbers(line, " ".join(evidence_text(x) for x in mine))
     if extra:
         dev(f"{cid} 근거 문장에 원문에 없는 숫자 {extra} → 버림")
         return ""
@@ -62,7 +71,7 @@ def logic_checker(state):
     else:
         ids = list(by_id)
     targets = [c for c in state["counterarguments"] if c["id"] in ids]
-    emit("check", "찾은 자료가 반론을 정말 뒷받침하는지, 반론이 정말 주장을 반박하는지 꼼꼼히 따져 볼게요")
+    emit("check", "찾은 자료가 반론을 정말 뒷받침하는지, 반론이 정말 주장을 반박하는지 꼼꼼히 따져 보겠다냥")
     result, _ = ask_json(effort="medium", prompt=CHECK_PROMPT.format(
         claim=state["claim"],
         scope=state["analysis"].get("scope"),
@@ -114,7 +123,10 @@ def logic_checker(state):
         elif item.get("strength") == "강함" and cid not in strong_ok:  # 검색 결과로만 확인한 자료는 '보통'까지
             item["strength"] = "보통"
             item["weaknesses"].append("페이지를 직접 열어 확인한 자료가 없어 '보통'으로 낮췄어요")
-        item["evidence_line"] = _checked_line(item.get("evidence_line"), cid, sources)
+        item["evidence_line"] = "" if is_logic(by_id.get(cid)) else _checked_line(item, cid, sources)
+        if not is_logic(by_id.get(cid)) and not item["evidence_line"] and item.get("strength") != "약함":
+            item["strength"] = "약함"  # 사용자에게 말할 수 있는 근거 문장이 없으면 근거가 있다고 하지 않아요
+            item["weaknesses"].append("반론을 돕는 확인된 근거 문장이 없어요")
         prev[cid] = item
         if item.get("direction", "반박") != "반박":
             if cid in state.get("fixed_ids", []) or rnd >= MAX_RERESEARCH:
@@ -127,6 +139,11 @@ def logic_checker(state):
     weak_ids = [i["counter_id"] for i in merged
                 if i["counter_id"] not in dropped + misdirected and i.get("strength") == "약함"
                 and not is_logic(by_id.get(i["counter_id"]))]  # 논리 반론은 다시 찾아도 소용없어요
+    usable_ids = [i["counter_id"] for i in merged
+                  if i["counter_id"] not in dropped + misdirected and i.get("strength") != "약함"]
+    if len(usable_ids) >= MAX_SHOWN:  # 보여 줄 만큼 모였으면, 약한 반론은 더 찾지 않고 빼요 (시간과 비용을 아껴요)
+        dropped += weak_ids + misdirected
+        weak_ids, misdirected = [], []
     k_found = any(s.get("counter_id") == "K" and s.get("check") in CONFIRMED for s in sources)
     if state.get("key_target") and not key_fact and not k_found:
         weak_ids.append("K")  # 확인된 자료가 아예 없을 때만 다시 찾아요 (자료는 있는데 정리만 안 된 경우는 다시 찾아도 같아요)
@@ -135,27 +152,27 @@ def logic_checker(state):
     for cid in ids:
         if cid == "K":
             if key_fact and key_fact["relation"] == "지지":
-                emit("check", "주장에 직접 답하는 자료를 찾았어요. 솔직히 말하면 주장에 유리한 결과예요. 그래도 따져 볼 점이 있어요")
+                emit("check", "주장에 직접 답하는 자료를 찾았다냥. 솔직히 네 주장에 유리한 결과다냥. 그래도 따져 볼 점이 있다냥")
             elif key_fact:
-                emit("check", "주장에 직접 답하는 자료를 찾았어요")
+                emit("check", "주장에 직접 답하는 자료를 찾았다냥")
             elif "K" in weak_ids and can_retry:
-                emit("check", "주장에 직접 답하는 통계가 아직 확인이 안 돼요. 다른 검색어로 더 찾아볼게요")
+                emit("check", "주장에 직접 답하는 통계가 아직 확인이 안 된다냥. 다른 검색어로 더 찾아보겠다냥")
             else:
-                emit("check", "주장에 직접 답하는 통계는 끝내 확인하지 못했어요. 결과에 솔직하게 적어 둘게요")
+                emit("check", "주장에 직접 답하는 통계는 끝내 확인하지 못했다냥. 찾은 자료로 이야기하겠다냥")
         elif cid in misdirected:
-            emit("check", f"{eun(counter_no(cid))} 다시 보니 오히려 주장을 돕는 쪽이네요. 반론을 새로 만들어 볼게요",
+            emit("check", f"{eun(counter_no(cid))} 다시 보니 오히려 주장을 돕는 쪽이다냥. 반론을 새로 만들어 보겠다냥",
                  counter_id=cid, reason=prev[cid].get("direction_reason"))
         elif cid in dropped:
-            emit("check", f"{eun(counter_no(cid))} 주장을 제대로 반박하지 못해서 답변에서 뺄게요", counter_id=cid)
+            emit("check", f"{eun(counter_no(cid))} 다른 반론보다 약해서 답변에서 빼겠다냥", counter_id=cid)
         elif is_logic(by_id.get(cid)):
-            emit("check", f"{eun(counter_no(cid))} 자료 대신 논리로 반박해 볼게요", counter_id=cid)
+            emit("check", f"{eun(counter_no(cid))} 자료 대신 논리로 반박해 보겠다냥", counter_id=cid)
         elif cid in weak_ids and can_retry:
-            emit("check", f"{counter_no(cid)}의 근거가 조금 약하네요! 더 설득력 있는 자료를 찾아볼게요", counter_id=cid)
+            emit("check", f"{counter_no(cid)}의 근거가 조금 약하다냥! 더 설득력 있는 자료를 찾아보겠다냥", counter_id=cid)
         elif cid in weak_ids:
-            emit("check", f"{counter_no(cid)}의 근거는 여러 번 찾아봐도 부족했어요. 결과에 솔직하게 적어 둘게요", counter_id=cid)
+            emit("check", f"{counter_no(cid)}의 근거는 여러 번 찾아봐도 부족했다냥. 자료가 아닌 내 생각으로 말하겠다냥", counter_id=cid)
         else:
             strength = prev[cid].get("strength")
-            emit("check", f"{counter_no(cid)}의 근거는 {'꽤 탄탄해요' if strength == '강함' else '참고할 만해요'}",
+            emit("check", f"{counter_no(cid)}의 근거는 {'꽤 탄탄하다냥' if strength == '강함' else '참고할 만하다냥'}",
                  counter_id=cid, strength=strength)
     return {"logic_check": {"per_counter": merged}, "weak_ids": weak_ids, "sources": sources,
             "key_fact": key_fact, "misdirected": misdirected, "dropped_ids": dropped, "recheck_ids": []}
