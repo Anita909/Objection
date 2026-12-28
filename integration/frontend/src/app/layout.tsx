@@ -12,11 +12,13 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { viewportFit: "cover", themeColor: "#12182b" };
 
-// 첫 페인트 전에 사용자 시각으로 정해야 다른 시간대가 번쩍이지 않는다. ?time=dusk 처럼 미리 볼 수 있다.
+// 첫 페인트 전에 설정에서 고른 시간이나 사용자 시각으로 정해야 다른 시간대가 번쩍이지 않는다. ?time=dusk 처럼 미리 볼 수 있다.
 // shortcut: 시각이 고정이라 계절별 일몰과 다르다, 실제 일몰이 필요해지면 위치 기반으로 바꾼다.
 const setTime = `(() => {
-  const forced = new URLSearchParams(location.search).get("time");
+  const asked = new URLSearchParams(location.search).get("time");
   const update = () => {
+    let forced = asked;
+    try { forced ??= localStorage.getItem("objection:time"); } catch {}
     const h = new Date().getHours();
     document.documentElement.dataset.time = ["day", "dusk", "night"].includes(forced)
       ? forced
@@ -24,6 +26,7 @@ const setTime = `(() => {
   };
   update();
   setInterval(update, 60000);
+  addEventListener("storage", update);
 })()`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
