@@ -2,7 +2,7 @@
 
 사용자의 주장을 AI Agent가 분석하고, 반대 논거와 근거를 수집해 논리적 타당성을 검증하는 AI 반대의견 생성기.
 
-- Frontend: Next.js (TypeScript, Tailwind CSS)
+- Frontend: Next.js (TypeScript, Tailwind CSS) 예정, 아직 코드 없음
 - Backend: FastAPI + LangGraph
 - LLM / 검색: OpenAI API (Web Search)
 - DB: PostgreSQL (SQLAlchemy)
@@ -11,14 +11,7 @@
 
 ```
 Objection/
-├─ frontend/                 Next.js
-│  └─ src/
-│     ├─ app/
-│     │  ├─ page.tsx         메인 (Main / Dashboard)
-│     │  ├─ input/           주장 입력 (Input)
-│     │  ├─ analysis/        분석 결과 (Analysis)
-│     │  └─ debate/          토론 (Debate)
-│     └─ lib/api.ts          백엔드 호출
+├─ frontend/                 프론트엔드 자리 (지금은 .gitignore만 있음)
 ├─ backend/                  FastAPI
 │  ├─ main.py                /health, /health/db, /analyze
 │  ├─ config.py              .env 읽기
@@ -40,10 +33,9 @@ Agent 흐름: `주장 입력 → Claim Analyzer → Counterargument → Research
 
 ## 준비물
 
-Node.js 20 이상, Python 3.11 이상, PostgreSQL, Git
+Python 3.11 이상, PostgreSQL, Git
 
 ```bash
-node -v
 python --version
 psql --version
 git --version
@@ -61,29 +53,30 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
-# 3) 프론트엔드
-cd ../frontend
-npm install
 ```
 
 ## 실행
 
-터미널 두 개를 열어요.
-
 ```bash
-# 터미널 1: 백엔드 (http://localhost:8000, API 문서는 /docs)
+# 백엔드 (http://localhost:8000, API 문서는 /docs)
 cd backend
 source .venv/bin/activate     # Windows: .venv\Scripts\activate
 uvicorn main:app --reload --port 8000
-
-# 터미널 2: 프론트엔드 (http://localhost:3000)
-cd frontend
-npm run dev
 ```
 
-브라우저에서 http://localhost:3000 을 열면 메인 화면 아래에 "백엔드 상태: 연결됨"이 보여요.
-"새 분석 시작"에서 주장을 입력하고 분석 시작을 누르면 백엔드의 임시 결과가 분석 결과 화면에 나와요.
+## 프론트엔드 시작하기
+
+`frontend/`는 프론트엔드 담당이 채울 자리예요. 저장소 맨 위 폴더에서 아래 명령을 실행하면 그 안에 새 Next.js 프로젝트가 만들어져요 (Node.js 필요).
+
+```bash
+npx create-next-app@latest frontend
+```
+
+백엔드와는 이렇게 연결해요.
+
+- 분석 요청: `POST http://localhost:8000/analyze`, 본문은 `{"claim": "주장"}`
+- 요청·응답 구조: `backend/schemas.py` 또는 백엔드를 켠 뒤 http://localhost:8000/docs
+- 백엔드는 `.env`의 `FRONTEND_ORIGIN`(기본값 `http://localhost:3000`)에서 오는 브라우저 요청만 허용해요. 프론트 주소가 다르면 이 값을 바꿔 주세요.
 
 ## 연결 확인
 
