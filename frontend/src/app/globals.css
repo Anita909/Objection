@@ -18,8 +18,14 @@
   --animate-blink: blink 4.6s step-end infinite;
   --animate-snore: snore 2.4s step-end infinite;
 
+  --animate-bristle: bristle 160ms step-end infinite;
   --animate-spoke: spoke 1s linear infinite;
 
+  @keyframes bristle {
+    50% {
+      translate: 1px 0;
+    }
+  }
   @keyframes spoke {
     from {
       opacity: 1;
@@ -80,9 +86,8 @@ html[data-time="day"] {
   --sky: #8fc3d6;
   --city: #6f97a3;
   --title: #12182b;
-  --sofa-light: #f1e8d2;
-  --sofa-mid: #c4bda8;
-  --sofa-dark: #8b9189;
+  --light: #f1e8d2;
+  --mid: #c4bda8;
 }
 html[data-time="dusk"] {
   --wall: #8a5a66;
@@ -93,22 +98,30 @@ html[data-time="dusk"] {
   --sky: #5c4468;
   --city: #3c2b46;
   --title: #fbe6c4;
-  --sofa-light: #f3d3a8;
-  --sofa-mid: #c08d79;
-  --sofa-dark: #7d5463;
+  --light: #f3d3a8;
+  --mid: #c08d79;
 }
 html[data-time="night"] {
   --wall: #00304d;
   --glow: #0a3a57;
   --line: #4b6973;
-  --floor: #12182b;
+  --floor: #24384d;
   --rug: #4b6973;
   --sky: #12182b;
   --city: #2b3f55;
   --title: #efe6d0;
-  --sofa-light: #e3dbc6;
-  --sofa-mid: #98a39b;
-  --sofa-dark: #4b6973;
+  --light: #e3dbc6;
+  --mid: #98a39b;
+}
+
+/* 걷는 다리 8장. 저마다 늦게 시작해 한 장씩만 보인다. */
+.step {
+  opacity: 0;
+  animation: step 1s step-end infinite;
+}
+@keyframes step {
+  0% { opacity: 1; }
+  12.5%, 100% { opacity: 0; }
 }
 
 /* 삐진 꼬리: 탕, 탕, 잠깐 쉬고 반복. 움직임을 줄인 환경에서는 바닥에 내린 채 멈춘다. */
@@ -184,7 +197,7 @@ textarea {
     3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px), 0 6px, 3px 6px, 3px 3px, 6px 3px
   );
 }
-/* 위쪽 소파의 고양이를 가리키는 꼬리. 이어서 하는 말에는 첫 말풍선에만 달린다. */
+/* 위쪽 방의 고양이를 가리키는 꼬리. 이어서 하는 말에는 첫 말풍선에만 달린다. */
 .tail-up {
   position: relative;
 }

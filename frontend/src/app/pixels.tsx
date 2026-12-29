@@ -1,16 +1,16 @@
-import { drawCat, spinner, thump, type Mood } from "./cat";
+import { useEffect, useRef } from "react";
+import { box, drawCat, spinner, STRIDE, thump, type Mood } from "./cat";
 import { block, oval, type Rect } from "./rects";
 
-function Rects({ rects }: { rects: Rect[] }) {
+export function Rects({ rects }: { rects: Rect[] }) {
   return rects.map(([fill, x, y, width, height], i) => <rect key={i} {...{ fill, x, y, width, height }} />);
 }
 
 // 색은 globals.css의 [data-time]별 변수에서 온다.
 const WALL = "var(--wall)";
 const LINE = "var(--line)";
-const LIGHT = "var(--sofa-light)";
-const MID = "var(--sofa-mid)";
-const DARK = "var(--sofa-dark)";
+const LIGHT = "var(--light)";
+const MID = "var(--mid)";
 
 const bookColors = [MID, LINE, LIGHT, LINE, MID, MID, LIGHT, LINE, MID, LINE];
 
@@ -71,32 +71,10 @@ const furniture: Rect[] = [
   [LINE, 31, 159, 2, 3],
   [LINE, 57, 159, 2, 3],
   // 러그
-  ["var(--rug)", 14, 250, 132, 1],
-  ["var(--rug)", 10, 252, 140, 8],
-  // 소파
-  ...block(29, 172, 102, 58, MID, 8),
-  ...block(31, 174, 98, 46, LIGHT, 6),
-  [MID, 32, 219, 96, 2],
-  [LIGHT, 32, 221, 96, 7],
-  [MID, 29, 228, 102, 14],
-  [DARK, 29, 228, 102, 1],
-  [DARK, 80, 229, 1, 13],
-  ...block(21, 199, 12, 43, MID, 5),
-  ...block(127, 199, 12, 43, MID, 5),
-  ...block(24.5, 200.5, 5, 1.4, LIGHT, 0.7),
-  ...block(130.5, 200.5, 5, 1.4, LIGHT, 0.7),
-  [DARK, 32, 204, 1, 24],
-  [DARK, 127, 204, 1, 24],
-  [DARK, 21, 242, 118, 2],
-  [DARK, 26, 244, 5, 4],
-  [DARK, 129, 244, 5, 4],
-  // 빨간 쿠션
-  ...block(36, 206, 16, 16, "#b8371c", 3),
-  ...[37, 51].flatMap((x) => [...oval(x, 207, 1.8, 1.8, "#b8371c"), ...oval(x, 221, 1.8, 1.8, "#b8371c")]),
-  ...block(39, 219.4, 10, 1.2, "#8a2817", 0.6),
-  ...oval(44, 213, 1, 1, "#8a2817"),
-  // 고양이 그림자
-  ...oval(82, 226.4, 32, 1.6, MID),
+  ["var(--rug)", 14, 243, 132, 1],
+  ["var(--rug)", 10, 245, 140, 15],
+  // 상자가 바닥에 닿은 자리의 그림자
+  ...block(76, 244, 63, 5.4, "var(--floor)", 2),
 ];
 
 export function Room() {
@@ -122,36 +100,83 @@ export function Room() {
         <Rects rects={cityLights} />
       </g>
       <Rects rects={furniture} />
+      <g transform="translate(72 198)">
+        <Rects rects={box} />
+      </g>
     </svg>
   );
 }
 
-export function Cat({ mood }: { mood: Mood }) {
-  const { rects, overlay } = drawCat(mood);
+/** face가 -1이면 오른쪽을 본다. lean은 들렸을 때 다리 장면, pace는 걸음 빠르기 */
+export function Cat({ mood, face, lean, pace }: { mood: Mood; face: 1 | -1; lean: number; pace: number }) {
+  const { rects, gaze, overlay, frames } = drawCat(mood);
+  const cat = useRef<HTMLSpanElement>(null);
+
+  // 커서(터치면 누른 곳)가 방 안에 있으면 눈이 따라가고, 글씨나 채팅 위로 나가면 정면을 본다. 도트에 맞게 1/3칸씩, 두 칸까지 움직인다.
+  useEffect(() => {
+    const room = cat.current!.closest("button")!.parentElement!;
+    const look = (e: PointerEvent) => {
+      const { x, y, width, height } = cat.current!.getBoundingClientRect();
+      const inRoom = room.contains(e.target as Node);
+      const [dx, dy] = inRoom ? [e.clientX - x - width / 2, e.clientY - y - height / 3] : [0, 0];
+      const far = Math.max(Math.hypot(dx, dy), 80);
+      cat.current!.style.setProperty("--look-x", `${Math.round((dx / far) * 6) / 3}px`);
+      cat.current!.style.setProperty("--look-y", `${Math.round((dy / far) * 6) / 3}px`);
+    };
+    addEventListener("pointermove", look);
+    addEventListener("pointerdown", look);
+    return () => {
+      removeEventListener("pointermove", look);
+      removeEventListener("pointerdown", look);
+    };
+  }, []);
+
   return (
-    <svg
-      key={mood}
-      viewBox="0 0 72 52"
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-      className="size-full origin-bottom overflow-visible motion-safe:animate-settle"
+    <span
+      ref={cat}
+      className={`block size-full ${mood === "angry" ? "motion-safe:animate-bristle" : ""}`}
+      style={{ scale: `${face} 1`, "--face": face } as React.CSSProperties}
     >
-      <Rects rects={rects} />
-      <g className={mood === "asleep" ? "motion-safe:animate-snore" : "animate-blink opacity-0 motion-reduce:animate-none"}>
-        <Rects rects={overlay} />
-      </g>
-      {mood === "thinking" &&
-        spinner.map((spoke, i) => (
-          <g key={i} className="motion-safe:animate-spoke" style={{ opacity: (i + 1) / 8, animationDelay: `${(i - 8) / 8}s` }}>
-            <Rects rects={spoke} />
+      <svg
+        key={mood}
+        viewBox="0 0 72 52"
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+        // 상자 속에서는 상자 입구 높이를 기준으로 눌려야 앞면을 덮지 않는다.
+        className={`size-full overflow-visible motion-safe:animate-settle ${mood === "boxed" ? "origin-[50%_60%]" : "origin-bottom"}`}
+      >
+        {mood === "held" && <Rects rects={frames[lean]} />}
+        {mood === "walking" &&
+          frames.map((legs, i) => (
+            <g
+              key={i}
+              className="step"
+              style={{ animationDuration: `${STRIDE / pace}s`, animationDelay: `${((i / frames.length - 1) * STRIDE) / pace}s` }}
+            >
+              <Rects rects={legs} />
+            </g>
+          ))}
+        <Rects rects={rects} />
+        {/* 걷거나 뛸 때는 가는 쪽만 본다. */}
+        <g className={mood === "walking" || mood === "standing" ? "" : "motion-safe:[translate:calc(var(--look-x,0px)*var(--face))_var(--look-y,0px)]"}>
+          <Rects rects={gaze} />
+          <g className={mood === "asleep" ? "motion-safe:animate-snore" : "animate-blink opacity-0 motion-reduce:animate-none"}>
+            <Rects rects={overlay} />
           </g>
-        ))}
-      {mood === "sulky" &&
-        thump.map(({ name, rects }) => (
-          <g key={name} className="tail" data-frame={name}>
-            <Rects rects={rects} />
-          </g>
-        ))}
-    </svg>
+        </g>
+        {mood === "thinking" &&
+          spinner.map((spoke, i) => (
+            <g key={i} className="motion-safe:animate-spoke" style={{ opacity: (i + 1) / 8, animationDelay: `${(i - 8) / 8}s` }}>
+              <Rects rects={spoke} />
+            </g>
+          ))}
+        {mood === "sulky" &&
+          thump.map(({ name, rects }) => (
+            <g key={name} className="tail" data-frame={name}>
+              <Rects rects={rects} />
+            </g>
+          ))}
+      </svg>
+    </span>
   );
 }

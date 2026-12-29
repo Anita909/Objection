@@ -37,6 +37,18 @@ export function oval(cx: number, cy: number, rx: number, ry: number, color: stri
   return fill([cx - rx, cy - ry, cx + rx, cy + ry], color, (x, y) => Math.hypot((x - cx) / rx, (y - cy) / ry) <= 1);
 }
 
+/** 꼭짓점을 이은 볼록한 다각형. 꼭짓점은 화면에서 시계 방향으로 적는다. */
+export function polygon(points: Point[], color: string): Rect[] {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return fill([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], color, (x, y) =>
+    points.every(([ax, ay], i) => {
+      const [bx, by] = points[(i + 1) % points.length];
+      return (bx - ax) * (y - ay) >= (by - ay) * (x - ax);
+    }),
+  );
+}
+
 /** 고리 모양 눈. lid는 가운데 기준 눈꺼풀 높이와 기울기이고, 그 위쪽은 가려진다. */
 export function ring(cx: number, cy: number, rx: number, ry: number, color: string, lid?: [height: number, slope: number]): Rect[] {
   const width = 0.9;

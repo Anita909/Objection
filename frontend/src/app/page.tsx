@@ -5,7 +5,8 @@ import { ApiError, endDebate, sendReply, startDebate, waitForAnswer } from "./ap
 import type { Mood } from "./cat";
 import { Chat, Composer, type Turn } from "./dialogue";
 import { loadPast, Past, savePast, type Debate } from "./past";
-import { Cat, Room } from "./pixels";
+import { Pet } from "./pet";
+import { Room } from "./pixels";
 import { Settings } from "./settings";
 
 const GREETINGS: Record<string, string> = {
@@ -13,13 +14,19 @@ const GREETINGS: Record<string, string> = {
   dusk: "저녁엔 뭘 말려줄까?",
   night: "이 밤에 뭘 말려줄까?",
 };
-// 자는 고양이를 건드릴 때마다 차례로 보여준다.
+// 고양이를 건드릴 때마다 차례로 보여준다.
 const PETTING: { mood: Mood; speech: string }[] = [
-  { mood: "drowsy", speech: "으냥… 깼다냥." },
+  { mood: "drowsy", speech: "으냥… 졸리다냥." },
   { mood: "happy", speech: "골골… 기분 좋다냥." },
   { mood: "doubt", speech: "잠깐! 근거는 있냥?" },
   { mood: "objection", speech: "네 편이지만 반대야!" },
   { mood: "idle", speech: "뒹굴뒹굴… 심심하다냥." },
+];
+// 들었다 내려놓을 때마다 차례로 보여준다. mood가 null이면 걸어서 가 버린다.
+const DROPPED: { mood: Mood | null; speech: string }[] = [
+  { mood: null, speech: "내 발로 갈 거다냥." },
+  { mood: "angry", speech: "하악! 함부로 들지 말라냥!" },
+  { mood: "sulky", speech: "흥, 삐졌다냥." },
 ];
 const EXAMPLES = [
   ["퇴사할까?", "전 애인한테 연락할래"],
@@ -48,6 +55,7 @@ export default function HomePage() {
   const [reaction, setReaction] = useState<Mood | null>(null);
   const [speech, setSpeech] = useState<string | null>(null);
   const [pets, setPets] = useState(0);
+  const [drops, setDrops] = useState(0);
   const [topic, setTopic] = useState(0);
   const [claim, setClaim] = useState("");
   // 토론을 시작하면 주고받은 말이 쌓인다. 첫 화면에서는 null
@@ -73,11 +81,11 @@ export default function HomePage() {
   const mood =
     work?.mood ??
     reaction ??
-    (bye ? "happy" : draft ? "listening" : turns?.length ? "objection" : claim && !past && !settings ? "listening" : "asleep");
+    (bye ? "happy" : draft ? "listening" : turns?.length ? "objection" : claim && !past && !settings ? "listening" : null);
 
-  // 반응은 4초 뒤 풀리고, 할 일이 없으면 다시 잠든다.
+  // 반응은 4초 뒤 풀리고, 할 일이 없으면 마음대로 돌아다닌다.
   useEffect(() => {
-    if (busy || !reaction) return;
+    if (busy || (!reaction && !speech)) return;
     const timer = setTimeout(() => {
       setReaction(null);
       setSpeech(null);
@@ -119,7 +127,7 @@ export default function HomePage() {
     return () => removeEventListener("popstate", close);
   }, [away, reading]);
 
-  function react(mood: Mood, speech: string) {
+  function react(mood: Mood | null, speech: string) {
     setReaction(mood);
     setSpeech(speech);
   }
@@ -130,7 +138,15 @@ export default function HomePage() {
     setPets(pets + 1);
     react(next.mood, next.speech);
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      cat.animate([{ translate: "0 0" }, { translate: "0 -12px" }, { translate: "0 0" }], 240);
+      cat.animate([{ translate: "0 0" }, { translate: "0 -12px" }, { translate: "0 0" }], { duration: 240, composite: "add" });
+  }
+
+  function drop(intoBox: boolean) {
+    if (busy) return;
+    if (intoBox) return react(null, "여긴 마음에 든다냥.");
+    const next = DROPPED[drops % DROPPED.length];
+    setDrops(drops + 1);
+    react(next.mood, next.speech);
   }
 
   function submit() {
@@ -230,20 +246,13 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* 홈을 떠나면 소파만 보이는 높이로 고정해, 답이 길어져도 방이 움직이지 않는다. */}
+      {/* 홈을 떠나면 고양이만 보이는 높이로 고정해, 답이 길어져도 방이 움직이지 않는다. */}
       <div
         ref={room}
-        className={`relative overflow-hidden ${away ? "h-[calc(92*var(--dot))] shrink-0 [--dot:2px]" : "min-h-0 shrink basis-0 grow-[9999]"}`}
+        className={`relative overflow-hidden ${away ? "h-[calc(72*var(--dot))] shrink-0 [--dot:2px]" : "min-h-0 shrink basis-0 grow-[9999]"}`}
       >
         <Room />
-        <button
-          type="button"
-          aria-label="반대냥 쓰다듬기"
-          onClick={(e) => pet(e.currentTarget)}
-          className="absolute bottom-[calc(31*var(--dot))] left-[calc(50%-34*var(--dot))] h-[calc(52*var(--dot))] w-[calc(72*var(--dot))] cursor-pointer focus-visible:outline-2 focus-visible:outline-ink"
-        >
-          <Cat mood={mood} />
-        </button>
+        <Pet mood={mood} onPet={pet} onLift={() => react(null, "으악, 내려놓으라냥!")} onDrop={drop} />
       </div>
 
       {turns ? (
