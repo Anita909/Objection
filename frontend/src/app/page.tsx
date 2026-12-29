@@ -56,6 +56,7 @@ export default function HomePage() {
   const [speech, setSpeech] = useState<string | null>(null);
   const [pets, setPets] = useState(0);
   const [drops, setDrops] = useState(0);
+  const [touches, setTouches] = useState(0);
   const [topic, setTopic] = useState(0);
   const [claim, setClaim] = useState("");
   // 토론을 시작하면 주고받은 말이 쌓인다. 첫 화면에서는 null
@@ -91,7 +92,7 @@ export default function HomePage() {
       setSpeech(null);
     }, 4000);
     return () => clearTimeout(timer);
-  }, [busy, reaction, speech]);
+  }, [busy, reaction, speech, touches]);
 
   // 토론, 기록, 설정에서 뒤로 가면 앱을 나가지 않고, 적은 글이 남은 홈으로 돌아온다.
   const away = turns !== null || past !== null || settings;
@@ -139,6 +140,13 @@ export default function HomePage() {
     react(next.mood, next.speech);
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
       cat.animate([{ translate: "0 0" }, { translate: "0 -12px" }, { translate: "0 0" }], { duration: 240, composite: "add" });
+  }
+
+  /** 만지는 동안에는 반응이 풀리는 시간을 다시 센다. */
+  function touch(mood: Mood, speech: string) {
+    if (busy) return;
+    setTouches(touches + 1);
+    react(mood, speech);
   }
 
   function drop(intoBox: boolean) {
@@ -252,7 +260,7 @@ export default function HomePage() {
         className={`relative overflow-hidden ${away ? "h-[calc(72*var(--dot))] shrink-0 [--dot:2px]" : "min-h-0 shrink basis-0 grow-[9999]"}`}
       >
         <Room />
-        <Pet mood={mood} onPet={pet} onLift={() => react(null, "으악, 내려놓으라냥!")} onDrop={drop} />
+        <Pet mood={mood} grudge={busy ? null : DROPPED[drops % DROPPED.length].mood} onPet={pet} onStroke={() => touch("petted", "골골골… 거기 좋다냥.")} onPat={() => touch("patted", "궁디팡팡! 더 해 달라냥.")} onLift={() => react(null, "으악, 내려놓으라냥!")} onDrop={drop} />
       </div>
 
       {turns ? (

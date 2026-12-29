@@ -7,7 +7,7 @@ const RED = "#b8371c";
 const DROP = "#6f9fb0";
 const SLATE = "#4b6973";
 
-export type Mood = "idle" | "thinking" | "drowsy" | "asleep" | "listening" | "happy" | "doubt" | "objection" | "sulky" | "poof" | "sorry" | "boxed" | "startled" | "sitting" | "standing" | "walking" | "held" | "angry";
+export type Mood = "idle" | "thinking" | "drowsy" | "asleep" | "listening" | "happy" | "doubt" | "objection" | "sulky" | "poof" | "sorry" | "boxed" | "startled" | "sitting" | "standing" | "walking" | "held" | "falling" | "crouch" | "rising" | "angry" | "petted" | "cozy" | "patted" | "rolling" | "ducked" | "wary";
 
 // 표정보다 자세로 감정을 나눈다. 바닥은 y=50.
 type Shapes = Parameters<typeof silhouette>[0];
@@ -29,19 +29,24 @@ const arc = (cx: number, cy: number, sag: number): Rect[] =>
   line([-1, -0.6, 0, 0.6, 1].map((t) => [cx + t * 3.8, cy + sag * (0.5 - t * t)]), WHITE, 0.5);
 const shut = (cx: number, cy: number): Rect[] => arc(cx, cy, 1.6);
 
-const beans = (cx: number, cy: number): Rect[] => [
-  ...oval(cx, cy, 1.4, 1.6, WHITE),
-  ...[[-1.9, 1.6], [-0.7, 2.6], [0.8, 2.6], [2, 1.6]].flatMap(([x, y]) => oval(cx + x, cy + y, 0.5, 0.5, WHITE)),
-];
+/** 동그랗게 뜬 눈 */
+const wide = (x: number, y: number, rx: number, ry = rx): Rect[] => [...oval(x, y, rx, ry, WHITE), ...oval(x, y, rx - 4 / 3, ry - 4 / 3, FUR)];
 
-/** 그림을 왼쪽으로 90도 돌려 바닥(y=50)에 내려놓고 가로 가운데(x=36)에 맞춘다. */
-const layDown = (rects: Rect[]): Rect[] => {
-  const left = Math.min(...rects.map(([, x]) => x));
-  const top = Math.min(...rects.map(([, , y]) => y));
-  const bottom = Math.max(...rects.map(([, , y, , h]) => y + h));
-  const shift = Math.round(36 - (top + bottom) / 2);
-  return rects.map(([color, x, y, w, h]) => [color, y + shift, 50 - (x - left) - w, h, w]);
+type Turn = (x: number, y: number) => [number, number];
+/** (cx, cy)를 가운데로 deg만큼 기운 머리의 좌표 */
+const turned = (cx: number, cy: number, deg: number): Turn => {
+  const [sin, cos] = [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)];
+  return (x, y) => [cx + x * cos - y * sin, cy + x * sin + y * cos];
 };
+/** 갸웃하거나 뒤집힌 머리. 눈은 같은 turned로 자리를 잡는다. */
+const loll = (at: Turn, width = 13): Shapes => [
+  blob(...at(0, 0), width, 10.4),
+  limb([at(-6.6, -3), at(-9.6, -15)], 5.8, 0.8, 2),
+  limb([at(6.6, -3), at(9.6, -15)], 5.8, 0.8, 2),
+];
+/** 그 머리의 기분 좋아 웃는 두 눈 */
+const smiles = (at: Turn): Rect[] =>
+  [-5.8, 5.8].flatMap((x) => line([-1, -0.6, 0, 0.6, 1].map((t) => at(x + t * 3.8, 1.1 + 1.8 * t * t)), WHITE, 0.5));
 
 /** 검은 테두리를 두른 상자 한 면 */
 const panel = (...points: [number, number][]): Rect[] => [
@@ -108,6 +113,10 @@ const stilts = (hips: number[], lean = 0): Rect[] =>
     return silhouette([limb([[x, 34], [x + lean * 0.3, 41], [x + lean, foot]], 3, 2.4)], FUR, [14, 30, 68, 50]);
   });
 
+/** 굽힌 다리들. 다리마다 엉덩이, 무릎, 발을 차례로 적는다. */
+const bent = (legs: [number, number][][]): Rect[] =>
+  legs.flatMap((joints) => silhouette([limb(joints, 3.2, 2.5)], FUR, [4, 26, 72, 50]));
+
 const poses: Record<Mood, () => Rect[]> = {
   // 얼굴을 바닥에 붙이고 엉덩이와 꼬리만 들었다
   idle: () => [
@@ -136,25 +145,28 @@ const poses: Record<Mood, () => Rect[]> = {
     ...block(53, 20.5, 4, 3.5, FUR, 1),
   ],
 
-  // 몸을 둥글게 말고 구르는 그림을 옆으로 눕혔다
-  happy: () => layDown([
-    ...body([
-      limb([[36, 6], [28, 12], [24.5, 23], [27, 35]], 8.2, 10.4),
-      limb([[36, 1], [46, 0.5], [53, 8], [53, 16], [48.5, 23]], 3.2, 2),
-      limb([[39, 8], [41.6, 20]], 5.4, 2.9),
-      blob(33.5, 35, 11.5, 8.4),
-      limb([[30, 39], [36, 49.6]], 5.4, 0.7, 1.5),
-      limb([[38, 36.5], [45, 45.6]], 5, 0.7, 1.5),
-      limb([[23, 37], [23.4, 46.6]], 5.6, 3.2),
-      limb([[38, 30], [51, 36]], 4.6, 2.9),
+  // 드러누워 꼼지락거린다. 장면은 reels가 그린다
+  happy: () => [],
+  // 옆으로 누우며 뒤집힌다
+  rolling: () => [],
+  // 앉아서 손 쪽으로 머리를 민다
+  petted: () => [],
+  // 상자 속에서 쓰다듬을 받는다
+  cozy: () => [],
+  // 상자 속으로 쏙 숨어 귀 끝만 보인다
+  ducked: () => silhouette(head(35.5, 39), FUR, [-10, -6, 72, RIM]),
+  // 상자 테두리에 앞발을 걸치고 눈만 내밀어 노려본다. 앞발은 상자 앞면을 덮는다
+  wary: () => [
+    ...silhouette(head(35.5, 25.4), FUR, [-10, -6, 72, RIM]),
+    ...[-1, 1].flatMap((side) => [
+      ...body([limb([[35.5 + side * 20, 29.6], [35.5 + side * 20.6, 34]], 4.2, 3.8, 1)]),
+      ...[-1.5, 1.5].flatMap((x) => line([[35.5 + side * 20.6 + x, 35], [35.5 + side * 20.6 + x, 37]], FOLD, 0.35)),
+      ...line([[35.5 + side * 14.6, 24], [35.5 + side * 20.6, 21.6]], FUR, 0.4),
+      ...line([[35.5 + side * 14.6, 26], [35.5 + side * 21, 25.4]], FUR, 0.4),
     ]),
-    ...ring(30.4, 37.4, 3.2, 3.2, WHITE),
-    ...ring(37.2, 33, 3.2, 3.2, WHITE),
-    ...beans(28.5, 13),
-    ...beans(41.5, 18.4),
-    ...beans(23.3, 44.6),
-    ...beans(50.2, 34.4),
-  ]),
+  ],
+  // 앞은 엎드리고 엉덩이만 치켜든다
+  patted: () => [],
 
   // 앉아서 생각한다. 이마에서 spinner가 돈다
   thinking: () => [
@@ -314,6 +326,33 @@ const poses: Record<Mood, () => Rect[]> = {
     limb([[56.6, 28.3], [58, 18.6], [59, 0.6]], 2.8, 2.2),
   ]),
 
+  // 놓여서 떨어진다. 늘어났던 몸이 줄고 앞발을 먼저 뻗는다
+  falling: () => [
+    ...tilted(27.5, [
+      limb([[27, 34], [31, 26], [41, 21.6], [50, 24], [54.6, 32]], 6.6, 6.4),
+      limb([[56, 28], [60, 17], [64, 3]], 2.9, 2.1),
+    ]),
+    ...bent([[[25.4, 35], [23, 42], [21, 47.6]], [[31.6, 35], [30, 42], [28.6, 47.6]], [[51, 33], [54, 39], [58, 44]], [[56, 32], [60, 37.6], [64.6, 42]]]),
+  ],
+
+  // 발이 닿아 몸이 가라앉았다. 꼬리는 늦게 따라온다
+  crouch: () => [
+    ...tilted(37, [
+      limb([[27, 41], [36, 38], [47, 37], [55, 41]], 7.4, 7.8),
+      limb([[58, 38], [64, 28], [65, 16], [62, 7]], 3, 2.1),
+    ]),
+    ...bent([[[26, 42], [21.4, 45], [20, 47.6]], [[32, 42], [29.4, 45], [29, 47.6]], [[50, 41], [54.4, 44], [50.6, 47.6]], [[56, 41], [61.6, 44], [58.6, 47.6]]]),
+  ],
+
+  // 착지한 몸을 일으킨다
+  rising: () => [
+    ...tilted(33, [
+      limb([[27.4, 38], [33, 31], [43, 28.6], [51.4, 32], [54, 39]], 6.4, 6.2),
+      limb([[55, 36], [60, 26], [62, 15], [61, 5]], 3.9, 1.4),
+    ]),
+    ...bent([[[25.8, 38], [24.4, 43], [24.6, 47.6]], [[31.6, 38], [30.8, 43], [31, 47.6]], [[49.6, 38], [51.6, 43], [49.6, 46.8]], [[55.6, 38], [58, 43], [56, 47.6]]]),
+  ],
+
   // 등을 세우고 꼬리를 부풀렸다
   angry: () => [
     ...tilted(30.75, [
@@ -353,7 +392,7 @@ const poses: Record<Mood, () => Rect[]> = {
   ],
 };
 
-type Eye = [x: number, y: number, rx: number, ry: number];
+type Eye = [x: number, y: number, rx: number, ry: number, lid?: [height: number, slope: number]];
 /** 커서를 따라 통째로 움직이는 눈. 두 칸까지 움직여도 얼굴 안에 남는 자리에 둔다. 감거나 찡그린 눈은 자세에 직접 그린다. */
 const eyes: Partial<Record<Mood, Eye[]>> = {
   idle: [[39.8, 43, 3.7, 3.7], [51.5, 41, 3.7, 3.7]],
@@ -363,10 +402,14 @@ const eyes: Partial<Record<Mood, Eye[]>> = {
   sorry: [[16.5, 40, 3.8, 3.8], [29.5, 40, 3.8, 3.8]],
   startled: [[24.9, 7.8, 2.8, 3.8], [32.7, 7.8, 2.8, 3.8]],
   boxed: [[16.4, 17, 3.9, 3.9], [28.2, 17, 3.9, 3.9]],
+  wary: [[27.4, 26, 4, 4, [-1, 0.5]], [43.6, 26, 4, 4, [-1, -0.5]]],
   sitting: [[20.2, 27, 4, 4], [32.4, 27, 4, 4]],
   standing: [[15, 29, 3.8, 3.8], [26.6, 29, 3.8, 3.8]],
   walking: [[15, 29, 3.8, 3.8], [26.6, 29, 3.8, 3.8]],
   held: [[11, 25.75, 3.25, 4.5], [20.5, 24, 3.5, 4.75]],
+  falling: [[11, 27.5, 3.25, 4.5], [20.5, 25.75, 3.5, 4.75]],
+  crouch: [[11, 37, 3.25, 4.5], [20.5, 35.25, 3.5, 4.75]],
+  rising: [[11, 33, 3.25, 4.5], [20.5, 31.25, 3.5, 4.75]],
 };
 
 const z = (x: number, y: number, s: number): Rect[] => line([[x, y], [x + s, y]], SLATE, 0.5)
@@ -387,10 +430,99 @@ const overlays: Partial<Record<Mood, () => Rect[]>> = {
   walking: () => lids("walking"),
 };
 
-/** 장면을 넘기는 부분. walking은 차례로 넘기고, held는 다리가 쏠린 쪽(앞, 가운데, 뒤)을 고른다. */
+/** 누워서 꼼지락거리는 한 장면. phase는 0~1 */
+const wriggle = (phase: number): Rect[] => {
+  const s = Math.sin(phase * 2 * Math.PI);
+  const c = Math.cos(phase * 2 * Math.PI);
+  const face = turned(19 + s, 39, -84 + 8 * s);
+  return [
+    ...body([
+      limb([[27, 41], [42, 42.6 - Math.abs(s)], [54, 40.5]], 7.6, 9.2),
+      ...loll(face),
+      // 허공을 젓는 앞발과 뒷발
+      limb([[31, 38], [30 + 2 * s, 30], [26 + 3 * s, 25 + 1.5 * c]], 3.8, 2.8),
+      limb([[36, 38], [39 + s, 31], [37 - 3 * s, 25.4 - 1.5 * c]], 3.8, 2.8),
+      limb([[50, 37], [49 + s, 30], [46 - 2 * s, 25 + 1.5 * c]], 4.6, 2.9),
+      limb([[57, 37], [61 - s, 30], [59.6 + 3 * s, 24 - 1.5 * c]], 4.6, 2.9),
+      limb([[58, 45], [64, 46.6], [68.4, 43 - 2 * c], [69, 36 - 3 * c]], 3, 2),
+    ]),
+    ...(phase >= 0.5 ? smiles(face) : [-5.4, 5.4].flatMap((x) => wide(...face(x, 1.6), 3.4))),
+  ];
+};
+
+/** 엎드렸다가 옆으로 눕고, 발을 쭉 뻗으며 뒤집히는 세 장면 */
+const roll = (): Rect[][] => {
+  const scene = (at: Turn, rest: Shapes): Rect[] => [
+    ...body([...loll(at), ...rest]),
+    ...[-5.4, 5.4].flatMap((x) => wide(...at(x, 1.6), 3.4)),
+  ];
+  return [
+    scene(turned(21, 37, -8), [
+      blob(43, 41, 20, 10.5), blob(32, 47, 20, 3.6),
+      limb([[58, 45], [65, 45], [69.4, 39]], 3.2, 2),
+    ]),
+    scene(turned(19, 38.4, -44), [
+      blob(43, 41.4, 19.6, 9.6),
+      limb([[32, 39], [28, 47.4]], 3.8, 2.8), limb([[54, 40], [59, 47.4]], 4.4, 2.9),
+      limb([[35, 36], [31, 29]], 3.8, 2.8), limb([[54, 36], [58, 29]], 4.4, 2.9),
+      limb([[58, 44], [65, 43], [69.4, 35]], 3, 2),
+    ]),
+    scene(turned(18.4, 39, -92), [
+      limb([[27, 41], [42, 41.6], [54, 40.5]], 7.6, 9.2),
+      limb([[31, 38], [28, 22]], 3.8, 2.8), limb([[36, 38], [36, 22.6]], 3.8, 2.8),
+      limb([[50, 37], [51, 21.6]], 4.6, 2.9), limb([[57, 37], [62, 21]], 4.6, 2.9),
+      limb([[58, 45], [64, 47], [69.6, 45]], 3, 2),
+    ]),
+  ];
+};
+
+/** 손을 따라 왼쪽, 가운데, 오른쪽으로 머리를 미는 세 장면 */
+const nuzzle = (x: number, y: number, rest: Shapes, floor: number): Rect[][] =>
+  [-1, 0, 1].map((side) => {
+    const at = turned(x + side * 2.4, y + Math.abs(side), side * 13);
+    return [
+      ...silhouette([...loll(at, 14.4), ...rest], FUR, [-10, -6, 72, floor]),
+      ...smiles(at),
+    ];
+  });
+
+/** 앞발을 쭉 뻗고 엉덩이를 치켜든 장면. hit이면 엉덩이가 맞아 살짝 내려앉는다. */
+const pat = (hit: boolean): Rect[] => {
+  const dip = hit ? 2.6 : 0;
+  const face = turned(21, 32 + dip / 3, 0);
+  return [
+    ...body([
+      ...loll(face, 14.4),
+      limb([[29, 41], [41, 35 + dip / 2], [54, 27 + dip]], 6.6, 9.4),
+      // 앞으로 뻗은 앞발
+      limb([[28, 42], [15, 46], [4, 48]], 3.6, 2.2),
+      limb([[33, 43.4], [24, 47], [14, 48]], 3.8, 2.3),
+      // 곧게 선 뒷다리
+      limb([[50, 34 + dip], [48.6, 41 + dip / 2], [46.6, 47.6]], 4.6, 2.5),
+      limb([[57.4, 32 + dip], [60, 40 + dip / 2], [58.4, 47.6]], 5.4, 2.6),
+      limb(hit
+        ? [[59.4, 24], [66, 16], [68.6, 8], [66.6, 1.4], [62, -0.4]]
+        : [[59.4, 22], [64.2, 12], [64.8, 3.6], [61, -1.6], [56, -1.6]], 3.2, 2.3),
+    ]),
+    ...(hit ? smiles(face) : [-5.8, 5.8].flatMap((x) => wide(...face(x, 2), 3.9))),
+    ...(hit ? [[42, 18, 38.6, 13.4], [48, 14.6, 46.6, 9], [54, 13.6, 55, 8]].flatMap(([x, y, x2, y2]) => line([[x, y], [x2, y2]], RED, 0.8)) : []),
+  ];
+};
+
+/** 장면을 넘기는 부분. 여덟 장이면 차례로 넘기고, 더 적으면 Cat의 frame으로 고른다. */
 const reels: Partial<Record<Mood, () => Rect[][]>> = {
   walking: () => Array.from({ length: 8 }, (_, i) => gait(i / 8)),
+  happy: () => Array.from({ length: 8 }, (_, i) => wriggle(i / 8)),
+  // 다리가 쏠린 쪽(앞, 가운데, 뒤)
   held: () => [-4, 0, 4].map((lean) => stilts([25.4, 31.6, 51.2, 57.4], lean)),
+  petted: () => nuzzle(28, 26, [
+    blob(31, 40, 12, 10.5),
+    blob(32, 46.5, 14.5, 4.5),
+    limb([[43, 47], [53, 47.4], [59, 44], [59, 38]], 3, 2),
+  ], 50),
+  cozy: () => nuzzle(22.5, 17, [blob(43, 21, 19, 12.5), blob(35.5, 30, 26.4, 13)], RIM),
+  patted: () => [pat(true), pat(false)],
+  rolling: roll,
 };
 
 /** thinking 이마의 로딩 표시. 살 8개를 차례로 밝힌다. */
@@ -404,6 +536,11 @@ const vein = (size: number, cx = 25, cy = 8): Rect[] =>
   [[1, 1], [1, -1], [-1, 1], [-1, -1]].flatMap(([sx, sy]) =>
     line(([[0.24, 1], [0.34, 0.34], [1, 0.24]] as const).map(([x, y]) => [cx + sx * x * size, cy + sy * y * size]), RED, size * 0.13),
   );
+
+/** 쓰다듬으면 떠오르는 하트. 도트 한 칸짜리 그림이다. */
+export const heart: Rect[] = ["01100110", "11111111", "11111111", "01111110", "00111100", "00011000"].flatMap((row, y) =>
+  [...row].flatMap((on, x): Rect[] => (on === "1" ? [["#e8604c", x, y, 1, 1]] : [])),
+);
 
 /** 삐진 꼬리 세 장(듦, 중간, 바닥). 돌리면 도트가 뭉개져서 장면을 넘긴다. 내려칠 때 핏대가 커진다. */
 export const thump: { name: string; rects: Rect[] }[] = [
@@ -419,7 +556,8 @@ export function drawCat(mood: Mood): Drawing {
   const open = eyes[mood] ?? [];
   return (drawn[mood] ??= {
     rects: poses[mood](),
-    gaze: open.flatMap(([x, y, rx, ry]) => [...oval(x, y, rx, ry, WHITE), ...oval(x, y, rx - 4 / 3, ry - 4 / 3, FUR)]),
+    gaze: open.flatMap(([x, y, rx, ry, lid]) =>
+      lid ? ring(x, y, rx, ry, WHITE, lid) : wide(x, y, rx, ry)),
     overlay: overlays[mood]?.() ?? [],
     frames: reels[mood]?.() ?? [],
   });

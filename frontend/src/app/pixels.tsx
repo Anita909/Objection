@@ -107,10 +107,18 @@ export function Room() {
   );
 }
 
-/** face가 -1이면 오른쪽을 본다. lean은 들렸을 때 다리 장면, pace는 걸음 빠르기 */
-export function Cat({ mood, face, lean, pace }: { mood: Mood; face: 1 | -1; lean: number; pace: number }) {
+/** 누워서 한 번 꼼지락거리는 시간(초) */
+const WRIGGLE = 2.4;
+/** 앞 자세에서 그대로 이어져서, 바뀔 때 몸이 눌리지 않는 자세 */
+const STEADY: Mood[] = ["falling", "rising", "rolling", "happy", "patted", "ducked"];
+/** 상자 속 자세 */
+export const INSIDE: Mood[] = ["boxed", "cozy", "ducked", "wary"];
+
+/** face가 -1이면 오른쪽을 본다. frame은 골라 보여 줄 장면, pace는 걸음 빠르기 */
+export function Cat({ mood, face, frame, pace }: { mood: Mood; face: 1 | -1; frame: number; pace: number }) {
   const { rects, gaze, overlay, frames } = drawCat(mood);
   const cat = useRef<HTMLSpanElement>(null);
+  const loop = mood === "happy" ? WRIGGLE : STRIDE / pace;
 
   // 커서(터치면 누른 곳)가 방 안에 있으면 눈이 따라가고, 글씨나 채팅 위로 나가면 정면을 본다. 도트에 맞게 1/3칸씩, 두 칸까지 움직인다.
   useEffect(() => {
@@ -143,15 +151,20 @@ export function Cat({ mood, face, lean, pace }: { mood: Mood; face: 1 | -1; lean
         shapeRendering="crispEdges"
         aria-hidden="true"
         // 상자 속에서는 상자 입구 높이를 기준으로 눌려야 앞면을 덮지 않는다.
-        className={`size-full overflow-visible ${mood === "poof" ? "motion-safe:animate-poof" : "motion-safe:animate-settle"} ${mood === "boxed" ? "origin-[50%_60%]" : "origin-bottom"}`}
+        className={`size-full overflow-visible ${mood === "poof" ? "motion-safe:animate-poof" : STEADY.includes(mood) ? "" : "motion-safe:animate-settle"} ${INSIDE.includes(mood) ? "origin-[50%_60%]" : "origin-bottom"}`}
       >
-        {mood === "held" && <Rects rects={frames[lean]} />}
-        {mood === "walking" &&
+        {/* key가 없으면 앞 장면의 도트를 다시 써서, 낮밤 색 전환이 걸려 색이 번진다. */}
+        {frames.length < 8 && (
+          <g key={frame}>
+            <Rects rects={frames[Math.min(frame, frames.length - 1)] ?? []} />
+          </g>
+        )}
+        {frames.length === 8 &&
           frames.map((legs, i) => (
             <g
               key={i}
               className="step"
-              style={{ animationDuration: `${STRIDE / pace}s`, animationDelay: `${((i / frames.length - 1) * STRIDE) / pace}s` }}
+              style={{ animationDuration: `${loop}s`, animationDelay: `${(i / frames.length - 1) * loop}s` }}
             >
               <Rects rects={legs} />
             </g>
