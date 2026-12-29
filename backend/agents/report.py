@@ -59,8 +59,10 @@ def partner_report(state):
                  "description": c.get("description"), "evidence_line": evals.get(c["id"], {}).get("evidence_line"),
                  "limit": evals.get(c["id"], {}).get("limit_for_user")} for c in shown]
     key_fact = state.get("key_fact")
+    stance_type = state["analysis"].get("stance_type") or "debatable"
     prompt = REPORT_PROMPT.format(
         claim=state["claim"],
+        stance_type=stance_type,
         user_stance=state["analysis"].get("user_stance") or state["claim"],
         key_fact=json.dumps({k: key_fact[k] for k in ("statement", "relation")} if key_fact else "확인 못 함",
                             ensure_ascii=False),
@@ -91,10 +93,10 @@ def partner_report(state):
         question = tidy(as_question(parts.get("question") or ""))
         shorts = {c["id"]: tidy(drop_internal(by_id.get(c["id"], {}).get("short") or "")) for c in shown}
         problems = [f"{cid} short: {p}" for cid, text in shorts.items() for p in short_problems(cid, text)]
-        if not lead or len(lead) > LEAD_MAX or unknown_numbers(lead, allowed):
-            problems.append(f"lead: 숫자 없이 {LEAD_MAX - 20}자 안으로 써")
-        if len(question) > QUESTION_MAX or unknown_numbers(question, allowed):
-            problems.append(f"question: 숫자 없이 {QUESTION_MAX - 15}자 안으로 써")
+        if not lead or len(lead) > LEAD_MAX or (shown and unknown_numbers(lead, allowed)):
+            problems.append(f"lead: 숫자 없이 {LEAD_MAX - 20}자 안으로 써" if shown else f"lead: {LEAD_MAX - 20}자 안으로 써")
+        if len(question) > QUESTION_MAX or (shown and unknown_numbers(question, allowed)):
+            problems.append(f"question: 숫자 없이 {QUESTION_MAX - 15}자 안으로 써" if shown else f"question: {QUESTION_MAX - 15}자 안으로 써")
         return by_id, lead, question, shorts, problems
 
     parts, _ = ask_json(prompt, effort="medium")
@@ -103,10 +105,23 @@ def partner_report(state):
         parts, _ = rewrite_json(prompt, problems, effort="medium")
         by_id, lead, question, shorts, _ = read(parts)
 
+    if shown:
+        mood = "objection"
+    else:
+        mode = parts.get("mode") if isinstance(parts, dict) else None
+        if mode not in ("twist", "surrender"):
+            mode = "surrender" if stance_type == "undebatable" else "twist"
+        mood = "poof" if mode == "surrender" else "sulky"
+
     # 고쳐 써도 안 맞는 부분은, 이미 확인된 문장으로 바꿔요
-    if not lead or unknown_numbers(lead, allowed):
-        lead = "그렇게 생각할 수 있다냥. 그래도 내 생각은 다르다냥."
-    if len(question) > QUESTION_MAX or unknown_numbers(question, allowed):
+    if not lead or (shown and unknown_numbers(lead, allowed)):
+        if mood == "poof":
+            lead = "냐아앜! 이번엔 진짜 빈틈이 없다냥. 분하지만 인정한다냥!"
+        elif mood == "sulky":
+            lead = "냐아앜, 맞는 말이긴 하다냥. 근데 조건을 바꿔 보면 얘기가 다르다냥!"
+        else:
+            lead = "그렇게 생각할 수 있다냥. 그래도 내 생각은 다르다냥."
+    if mood == "poof" or len(question) > QUESTION_MAX or (shown and unknown_numbers(question, allowed)):
         question = ""
     for c in shown:
         cid = c["id"]
@@ -141,7 +156,7 @@ def partner_report(state):
                         "text": one_daman(" ".join(x for x in body if x)),
                         "sources": [] if cid in opinion else good[cid]})
     return {"report": "\n\n".join(x for x in lines if x), "details": details, "shorts": shorts,
-            "shown_ids": [c["id"] for c in shown]}
+            "shown_ids": [c["id"] for c in shown], "mood": mood}
 
 
 def unknown_or_stale(problems):

@@ -134,7 +134,7 @@ export function Cat({ mood }: { mood: Mood }) {
       viewBox="0 0 72 52"
       shapeRendering="crispEdges"
       aria-hidden="true"
-      className="size-full origin-bottom overflow-visible motion-safe:animate-settle"
+      className={`size-full origin-bottom overflow-visible ${mood === "poof" ? "motion-safe:animate-poof" : "motion-safe:animate-settle"}`}
     >
       <Rects rects={rects} />
       <g className={mood === "asleep" ? "motion-safe:animate-snore" : "animate-blink opacity-0 motion-reduce:animate-none"}>

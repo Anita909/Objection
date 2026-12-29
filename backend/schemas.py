@@ -41,6 +41,7 @@ class Message(BaseModel):
     role: Literal["user", "frog"]
     text: str              # 처음 보여 줄 짧은 글
     details: list[Detail]  # 더보기 내용
+    mood: Literal["objection", "sulky", "poof"] | None = None
 
 
 class Event(BaseModel):

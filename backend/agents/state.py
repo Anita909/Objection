@@ -26,6 +26,7 @@ class AgentState(TypedDict, total=False):
     details: list           # 더보기를 누르면 보여 줄 자세한 근거와 출처
     shorts: dict            # 반론 id → 한두 줄 근거
     shown_ids: list         # 답변에 보여 준 반론 id (순서대로 근거 하나, 둘)
+    mood: str               # 답변할 때 고양이 자세 (objection / sulky / poof)
 
 
 def targets_by_id(state):

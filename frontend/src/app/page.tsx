@@ -73,7 +73,7 @@ export default function HomePage() {
   const mood =
     work?.mood ??
     reaction ??
-    (bye ? "happy" : draft ? "listening" : turns?.length ? "objection" : claim && !past && !settings ? "listening" : "asleep");
+    (bye ? "happy" : draft ? "listening" : turns?.length ? (turns.at(-1)?.answer.mood ?? "objection") : claim && !past && !settings ? "listening" : "asleep");
 
   // 반응은 4초 뒤 풀리고, 할 일이 없으면 다시 잠든다.
   useEffect(() => {

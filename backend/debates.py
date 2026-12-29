@@ -44,11 +44,11 @@ class DebateSession:
             result = run_agent(self.claim)
             self.debate = Debate(result)
             self.counterarguments = _public_counters(result)
-            return result["report"], result["details"]
+            return result["report"], result["details"], result.get("mood", "objection")
         self._run("첫 답변", work)
 
     def answer_reply(self, message):
-        self._run("재주장 답변", lambda: self.debate.reply(message, research=settings.reply_research))
+        self._run("재주장 답변", lambda: (*self.debate.reply(message, research=settings.reply_research), "objection"))
 
     def _run(self, label, work):
         """에이전트를 돌리고 결과나 오류를 적어 둬요. 비용은 터미널에만 남겨요."""
@@ -56,8 +56,8 @@ class DebateSession:
         meter.set(cost)
         listener.set(lambda step, message: self.events.append({"step": step, "message": message}))
         try:
-            text, details = work()
-            self.messages.append({"role": "frog", "text": text, "details": _public_details(details)})
+            text, details, mood = work()
+            self.messages.append({"role": "frog", "text": text, "details": _public_details(details), "mood": mood})
             self.status = "ready"
         except Exception as e:
             if isinstance(e, AgentError):

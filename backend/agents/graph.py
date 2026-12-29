@@ -20,6 +20,12 @@ from agents.state import MAX_RERESEARCH, AgentState
 
 
 
+def after_analyze(state):
+    if (state.get("analysis") or {}).get("stance_type") in ("twist", "undebatable"):
+        return "report"
+    return "scout"
+
+
 def after_requery(state):
     """검색어가 하나도 안 바뀌었으면 다시 찾지 않고 정리로 넘어가요 (같은 검색은 호출만 써요)."""
     return "research" if state.get("research_ids") else "report"
@@ -48,7 +54,7 @@ def build_graph():
                  partner_report):
         graph.add_node(node.__name__, node)
     graph.add_edge(START, "claim_analyzer")
-    graph.add_edge("claim_analyzer", "scout")
+    graph.add_conditional_edges("claim_analyzer", after_analyze, {"scout": "scout", "report": "partner_report"})
     graph.add_edge("scout", "counterargument")
     graph.add_edge("counterargument", "research")
     graph.add_edge("research", "logic_checker")
