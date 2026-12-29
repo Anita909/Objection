@@ -143,7 +143,7 @@ export function Cat({ mood, face, lean, pace }: { mood: Mood; face: 1 | -1; lean
         shapeRendering="crispEdges"
         aria-hidden="true"
         // 상자 속에서는 상자 입구 높이를 기준으로 눌려야 앞면을 덮지 않는다.
-        className={`size-full overflow-visible motion-safe:animate-settle ${mood === "boxed" ? "origin-[50%_60%]" : "origin-bottom"}`}
+        className={`size-full overflow-visible ${mood === "poof" ? "motion-safe:animate-poof" : "motion-safe:animate-settle"} ${mood === "boxed" ? "origin-[50%_60%]" : "origin-bottom"}`}
       >
         {mood === "held" && <Rects rects={frames[lean]} />}
         {mood === "walking" &&
