@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ApiError, endDebate, sendReply, startDebate, waitForAnswer } from "./api";
+import { ApiError, endDebate, ping, sendReply, startDebate, waitForAnswer } from "./api";
 import type { Mood } from "./cat";
 import { Chat, Composer, type Turn } from "./dialogue";
 import { loadPast, Past, savePast, type Debate } from "./past";
@@ -83,6 +83,15 @@ export default function HomePage() {
     work?.mood ??
     reaction ??
     (bye ? "happy" : draft ? "listening" : turns?.length ? (turns.at(-1)?.answer.mood ?? "objection") : claim && !past && !settings ? "listening" : null);
+
+  // 배포한 서버는 15분 쉬면 잠들어 토론을 잊는다. 화면을 열 때 미리 깨우고, 보고 있는 동안 잠들지 않게 한다.
+  useEffect(() => {
+    ping();
+    const timer = setInterval(() => {
+      if (!document.hidden) ping();
+    }, 5 * 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // 반응은 4초 뒤 풀리고, 할 일이 없으면 마음대로 돌아다닌다.
   useEffect(() => {
@@ -202,7 +211,7 @@ export default function HomePage() {
     setWork({ mine, mood: "listening", speech: "음, 잘 듣고 있다냥." });
     try {
       if (debateId.current) await sendReply(debateId.current, mine, signal);
-      else debateId.current = await startDebate(mine, signal);
+      else debateId.current = await startDebate(mine, () => setWork({ mine, mood: "thinking", speech: "자다가 일어나는 중이다냥. 1분쯤 걸린다냥." }), signal);
       const answer = await waitForAnswer(
         debateId.current,
         ({ step, message }) => setWork({ mine, mood: WORKING[step] ?? "thinking", speech: message }),

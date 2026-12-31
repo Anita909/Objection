@@ -43,7 +43,38 @@ async function request(method: string, path: string, body?: object, signal?: Abo
   return data;
 }
 
-export async function startDebate(claim: string, signal: AbortSignal): Promise<string> {
+const LOCAL = /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(API_URL);
+const WAKE_LIMIT = 120_000;
+
+/** 서버가 대답하는지 물어본다. 무료 호스팅은 오래 쉬면 서버가 잠들고, 이 요청이 깨우기 시작한다. */
+export async function ping(signal?: AbortSignal): Promise<boolean> {
+  const timeout = AbortSignal.timeout(10_000);
+  try {
+    return (await fetch(`${API_URL}/health`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout })).ok;
+  } catch {
+    return false;
+  }
+}
+
+/** 배포한 서버가 잠들어 있으면 깰 때까지(약 1분) 기다린다. 내 컴퓨터의 서버는 스스로 켜지지 않으므로 기다리지 않는다. */
+async function wakeServer(onWaking: () => void, signal: AbortSignal) {
+  if (LOCAL) return;
+  // 깨어 있으면 바로 대답하므로, 늦어질 때만 알린다.
+  const notice = setTimeout(() => signal.aborted || onWaking(), 3000);
+  try {
+    const giveUp = Date.now() + WAKE_LIMIT;
+    while (!(await ping(signal)) && Date.now() < giveUp) {
+      signal.throwIfAborted();
+      await sleep(2000);
+    }
+    signal.throwIfAborted();
+  } finally {
+    clearTimeout(notice);
+  }
+}
+
+export async function startDebate(claim: string, onWaking: () => void, signal: AbortSignal): Promise<string> {
+  await wakeServer(onWaking, signal);
   const debate: Debate = await request("POST", "/debates", { claim }, signal);
   return debate.id;
 }

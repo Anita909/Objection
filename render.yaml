@@ -1,0 +1,46 @@
+# Render(https://render.com) 배포 설정. 토론 서버와 고양이 화면을 한 번에 올려요.
+# API 키는 여기에 적지 않아요. 처음 배포할 때 Render 화면에서 물어봐요.
+services:
+  # 토론 서버 (무료: 15분 동안 아무도 안 쓰면 잠들고, 다시 깨는 데 1분쯤 걸려요)
+  - type: web
+    name: objection-cat-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      # 주장 하나 / 서버가 켜져 있는 동안 쓸 최대 금액(달러). 서버가 잠들었다 깨면 합계는 0부터 다시 세요.
+      - key: CLAIM_BUDGET_USD
+        value: "0.15"
+      - key: SESSION_BUDGET_USD
+        value: "1.00"
+      # 로그인이나 쿠키가 없는 공개 API라 모든 주소를 허용해요.
+      - key: FRONTEND_ORIGIN
+        value: "*"
+
+  # 고양이 화면 (제출할 주소. 잠들지 않아요)
+  - type: web
+    name: objection-cat
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && NEXT_PUBLIC_API_URL="https://$API_HOST" npm run build
+    staticPublishPath: ./out
+    envVars:
+      - key: API_HOST
+        fromService:
+          name: objection-cat-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: STATIC_EXPORT
+        value: "true"
+      - key: NODE_VERSION
+        value: "22"
